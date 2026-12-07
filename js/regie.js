@@ -351,7 +351,7 @@ $('aideFermer').addEventListener('click', () => aide(false))
 const savedVol = store.get('jt.vol', null); if (savedVol) { $('vol').value = savedVol; $('volOut').textContent = `${savedVol} %`; send('volume', { v: savedVol / 100 }) }
 
 addEventListener('keydown', e => {
-  if (e.target.closest('input[type=range],textarea,dialog') || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.target.closest('input[type=range],input[type=text],textarea,dialog') || e.metaKey || e.ctrlKey || e.altKey) return
   const k = e.key
   if (/^[1-4]$/.test(k)) { lancer(SLOTS[+k - 1].id); e.preventDefault() }
   else if (k === ' ') { if (lecture()) send(status.paused ? 'resume' : 'pause'); e.preventDefault() }
@@ -440,14 +440,30 @@ function supprimerSlide(i) {
 }
 function nomSlide(s) { if (!s) return ''; if (s.titre) return s.titre; return s.name.replace(/\.[a-z]+$/i, '').replace(/^\d+[_ -]*/, '').replace(/_/g, ' ') }
 // Renommer : le nouveau nom est gardé avec la slide (le fichier image ne change pas)
-async function renommerSlide(i) {
-  const n = prompt(`Nouveau nom de la slide ${i + 1} :`, nomSlide(slides[i]))
-  if (n === null) return
-  const e = await loadSlides(); if (!e?.list[i]) return
-  e.list[i].titre = n.trim() || undefined; e.savedAt = Date.now()
-  await saveSlides(e)
-  slides[i].titre = e.list[i].titre
-  renderSlides(true); renderPgm()
+// Le nom devient une case à remplir sur place : Entrée ou clic ailleurs = garder, Échap = annuler, vide = nom d'origine.
+let edition = -1
+function renommerSlide(i) {
+  const item = $('slGrille').querySelector(`[data-i="${i}"]`); if (!item) return
+  edition = i; item.draggable = false
+  const span = item.querySelector('span')
+  span.innerHTML = `<b>${i + 1}</b> <input type="text" class="sl-nom" maxlength="80" aria-label="Nom de la slide ${i + 1}">`
+  const inp = span.querySelector('input'); inp.value = nomSlide(slides[i])
+  inp.focus(); inp.select()
+  let fini = false
+  const finir = async garder => {
+    if (fini) return; fini = true; edition = -1
+    if (garder) {
+      const e = await loadSlides()
+      if (e?.list[i]) {
+        e.list[i].titre = inp.value.trim() || undefined; e.savedAt = Date.now()
+        await saveSlides(e); slides[i].titre = e.list[i].titre
+      }
+    }
+    renderSlides(true); renderPgm()
+  }
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finir(true); if (e.key === 'Escape') finir(false) })
+  inp.addEventListener('blur', () => finir(true))
+  inp.addEventListener('click', e => e.stopPropagation())
 }
 function slideVers(i) {
   if (!slides.length) return
@@ -464,7 +480,7 @@ function renderSlides(force) {
   for (const b of ['slPrec', 'slSuiv', 'slRetirer']) $(b).disabled = !slides.length
   $('slAttente').disabled = !enSlide()
   $('slEtat').textContent = !slides.length ? 'Aucune slide sur cet ordinateur : glissez-les ci-dessous.' : enSlide() ? `Dans la salle : slide ${cur + 1} / ${slides.length} · ${nomSlide(slides[cur])}` : 'Clic : afficher dans la salle · Glisser une slide : la déplacer · Survol : ◀ ▶ déplacer, ✎ renommer, ✕ supprimer · Flèches ← → : précédente / suivante.'
-  if (!force && sig === slidesSig) return
+  if (edition >= 0 || (!force && sig === slidesSig)) return // pas de redessin pendant qu'on tape un nom
   slidesSig = sig
   $('slGrille').innerHTML = slides.map((s, i) => `<div class="sl-item${i === cur ? ' on' : ''}${isArmed('slide:' + i) ? ' armed' : ''}" data-i="${i}" draggable="true" role="button" tabindex="0" title="Clic : afficher dans la salle · Glisser : déplacer">
     <img src="${s.thumb}" alt="" draggable="false"><span><b>${i + 1}</b> ${esc(nomSlide(s))}</span>
@@ -476,9 +492,9 @@ $('slGrille').addEventListener('click', e => {
   if (t?.dataset.d) return deplacerSlide(+t.dataset.d, +t.dataset.d + 1)
   if (t?.dataset.x) return supprimerSlide(+t.dataset.x)
   if (t?.dataset.n) return renommerSlide(+t.dataset.n)
+  if (e.target.closest('.sl-nom')) return
   const b = e.target.closest('[data-i]'); if (b) slideVers(+b.dataset.i)
-})
-// glisser-déposer pour réordonner
+})// glisser-déposer pour réordonner
 let glisse = -1
 $('slGrille').addEventListener('dragstart', e => { const b = e.target.closest('[data-i]'); if (!b) return; glisse = +b.dataset.i; b.classList.add('glisse'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'slide') })
 $('slGrille').addEventListener('dragend', () => { glisse = -1; document.querySelectorAll('.sl-item.glisse,.sl-item.cible').forEach(x => x.classList.remove('glisse', 'cible')) })

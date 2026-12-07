@@ -31,6 +31,8 @@ function show(mode) {
   $('attente').classList.toggle('on', mode === 'attente')
   $('noir').classList.toggle('on', mode === 'noir')
   $('slide').classList.toggle('on', mode === 'slide')
+  $('quiz').classList.toggle('on', mode === 'quiz')
+  if (mode === 'quiz' && !$('fQuiz').getAttribute('src')) $('fQuiz').src = 'https://quiz.benamor.org/ecran.html' // chargé au premier affichage, puis gardé
   $('mire').classList.toggle('on', mode === 'mire')
   players.forEach((p, i) => p.classList.toggle('on', mode === 'lecture' && i === active))
   if (mode !== 'lecture') players.forEach(p => { p.pause() })
@@ -141,6 +143,7 @@ function onMessage(m) {
     case 'attente': show('attente'); break
     case 'noir': show('noir'); break
     case 'slide': montrerSlide(m.i); break
+    case 'quiz': show('quiz'); break
     case 'slides-maj': slidesCache = null; if (st.mode === 'slide') show('attente'); break
     case 'mire': show(st.mode === 'mire' ? 'attente' : 'mire'); break
     case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; ctrlDirect(); report(); break

@@ -112,6 +112,7 @@ kbd{font:600 12px/1 'Blogger Sans',system-ui,sans-serif;padding:3px 6px;border-r
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
 .slot{display:flex;flex-direction:column;padding:14px}
 .slot.secours{border-style:dashed;border-color:var(--rose)}
+.btn.quiz.on{background:var(--ko);border-color:var(--ko)}
 .sl-cmds{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sl-cmds label.btn{cursor:pointer}
 .sl-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:10px;max-height:calc(100vh - 230px);overflow:auto;padding:2px}

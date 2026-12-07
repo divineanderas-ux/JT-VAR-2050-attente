@@ -247,8 +247,8 @@ function renderPgm() {
   if (enBoucle() && $('retour').hidden && videos.attente?.thumb) { $('retour').src = videos.attente.thumb; $('retour').hidden = false }
   if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
   const etat = $('etat'); etat.className = 'etat ' + mode
-  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', slide: enSlide() ? `Slide ${s.slide + 1} / ${slides.length}` : 'Slide', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
-  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : enSlide() ? `Slide : ${nomSlide(slides[s.slide]?.name || '')}` : 'Aucune vidéo en cours'
+  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', slide: enSlide() ? `Slide ${s.slide + 1} / ${slides.length}` : 'Slide', quiz: 'Quiz à l’écran', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
+  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : enSlide() ? `Slide : ${nomSlide(slides[s.slide]?.name || '')}` : enQuiz() ? 'Quiz du Sommet à l’écran' : 'Aucune vidéo en cours'
   const reste = live ? s.dur - s.t : 0
   $('tEcoule').textContent = live ? fmtTime(s.t) : '00:00'
   $('tReste').textContent = live ? fmtTime(reste) : '--:--'
@@ -260,6 +260,7 @@ function renderPgm() {
   armLabel($('btnRestart'), 'restart', '⟲ Début', 'Confirmer ⟲')
   armLabel($('btnAttente'), 'attente', 'Attente <kbd>Échap</kbd>', 'Confirmer : arrêter')
   armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
+  $('btnQuiz').classList.toggle('on', enQuiz()); armLabel($('btnQuiz'), 'quiz', enQuiz() ? '● Quiz à l’écran' : '⛶ Quiz plein écran <kbd>Q</kbd>', 'Confirmer : quiz')
   $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
   $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
   $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Attente : sans le son' : 'Attente : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
@@ -313,6 +314,13 @@ function ouvrirEcran() {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-act=ouvrir]')) ouvrirEcran() })
 const stop = (type, label) => () => { if (lecture()) ask(type, () => send(type), `Recliquez pour arrêter la vidéo (${label}).`); else send(type) }
+const enQuiz = () => status?.mode === 'quiz'
+function quiz() {
+  if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
+  if (enQuiz()) return
+  if (lecture()) ask('quiz', () => send('quiz'), 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher le quiz.'); else send('quiz')
+}
+$('btnQuiz').addEventListener('click', quiz)
 const doAttente = stop('attente', 'écran d’attente'), doNoir = stop('noir', 'écran noir')
 $('btnPause').addEventListener('click', () => send(status?.paused ? 'resume' : 'pause'))
 $('btnRestart').addEventListener('click', () => ask('restart', () => send('restart'), 'Recliquez pour reprendre la vidéo depuis le début.'))
@@ -345,6 +353,7 @@ addEventListener('keydown', e => {
   else if (k === ' ') { if (lecture()) send(status.paused ? 'resume' : 'pause'); e.preventDefault() }
   else if (k === 'Escape') { if (armed) disarm(); else if (!$('aide').hidden) aide(false); else doAttente() }
   else if (k === 'n' || k === 'N') doNoir()
+  else if (k === 'q' || k === 'Q') quiz()
   else if (k === 'm' || k === 'M') $('btnMire').click()
   else if (k === 'b' || k === 'B') $('btnBip').click()
   else if (k === 'ArrowLeft' && lecture()) send('seek', { delta: -10 })

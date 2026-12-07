@@ -168,6 +168,7 @@ function report() {
     videoW: v.videoWidth || 0, videoH: v.videoHeight || 0, dropped: q ? q.droppedVideoFrames : 0, frames: q ? q.totalVideoFrames : 0,
     boucle: st.mode === 'attente' && source === 'video' && !!st.boucle, sonBoucle, attenteSource: source,
     direct: st.mode === 'attente' && source === 'direct',
+    v: 7, // version de l'écran (la régie demande une mise à jour si elle est plus ancienne)
     slide: st.slide ?? -1,
     problem: st.problem, at: Date.now(),
   })

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Écran · JT du Var</title>
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="css/ecran.css">
+</head>
+<body>
+  <!-- Vidéos : deux lecteurs, l'un joue pendant que l'autre se prépare (enchaînement sans écran noir) -->
+  <video id="vA" class="v" playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
+  <video id="vB" class="v" playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
+
+  <!-- Écran d'attente aux couleurs du JT -->
+  <section id="attente" class="layer on" aria-label="Écran d’attente">
+    <!-- Boucle d'attente (facultative, chargée dans la régie) : par-dessus l'écran d'attente fixe -->
+    <video id="vAtt" class="att-v" playsinline loop preload="auto" disablepictureinpicture disableremoteplayback></video>
+    <div class="att-in">
+      <img src="assets/logo-departement-blanc.png" alt="Le Département du Var" class="att-logo">
+      <h1>JT <span>du</span> Var</h1>
+      <div class="att-line"></div>
+      <p class="att-pill">2e Sommet de l’IA · 8 décembre 2026 · Toulon</p>
+    </div>
+  </section>
+
+  <section id="noir" class="layer" aria-label="Écran noir"></section>
+
+  <!-- Mire : vérifier le cadrage, la netteté et les couleurs sur le projecteur -->
+  <section id="mire" class="layer" aria-label="Mire de réglage">
+    <div class="mire-safe"></div>
+    <div class="mire-bars"><i style="background:#232969"></i><i style="background:#3B4297"></i><i style="background:#4EABD2"></i><i style="background:#94C7E0"></i><i style="background:#D9AED2"></i><i style="background:#F0B854"></i><i style="background:#fff"></i><i style="background:#000"></i></div>
+    <div class="mire-txt"><b>MIRE · JT du Var</b><span id="mireRes"></span><small>Le cadre blanc doit être entièrement visible. Les 8 couleurs doivent être distinctes.</small></div>
+    <div class="mire-grid"></div>
+  </section>
+
+  <!-- Activation (obligatoire : le navigateur exige un clic pour le son et le plein écran) -->
+  <section id="activation" class="layer on" aria-live="polite">
+    <button id="btnActiver" type="button">
+      <span class="act-t">Cliquez ici pour activer l’écran</span>
+      <span class="act-s">Son + plein écran. À faire une seule fois, sur l’écran de projection.</span>
+    </button>
+  </section>
+
+  <div id="badge" hidden></div>
+  <script type="module" src="js/ecran.js"></script>
+</body>
+</html>

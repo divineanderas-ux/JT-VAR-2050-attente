@@ -1,0 +1,376 @@
+// Régie (côté admin), en deux étapes :
+//   1. Préparer : charger les 4 vidéos, tester l'écran et le son, cocher la liste.
+//   2. Diffuser : le conducteur à gauche, le retour de l'écran de la salle à droite. Tout tient sur un écran.
+import { SLOTS, DIFFUSION, slotById, saveVideo, loadVideo, deleteVideo, loadAll, persistStorage, storageInfo, channel, fmtTime, fmtSize, keepAwake } from './shared.js'
+
+const $ = id => document.getElementById(id)
+const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('attente.' + k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem('attente.' + k, JSON.stringify(v)) } catch { /* */ } } }
+const videos = {} // slot → infos de la vidéo stockée (sans le fichier)
+let status = null, screens = {} // dernier état reçu de l'écran, écrans vus récemment
+const tested = new Set(store.get('jt.tested', [])) // vidéos déjà passées sur l'écran (répétition)
+const today = new Date().toDateString()
+let played = store.get('jt.played', {}); if (played.day !== today) played = { day: today, at: {} } // vidéos diffusées aujourd'hui
+const manual = store.get('jt.check', {})
+const erreurs = {} // slot → dernier message d'erreur de chargement
+const ch = channel(onMessage)
+const send = (type, extra = {}) => ch.send({ to: 'ecran', type, ...extra })
+const lecture = () => status?.mode === 'lecture'
+const enBoucle = () => status?.mode === 'attente' && !!status.boucle // la boucle d’attente tourne à l’écran
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const heure = t => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}` }
+
+// ───────────────────────── confirmation par double clic (jamais de fenêtre « OK / Annuler » qui bloque la régie)
+let armed = null
+function ask(key, action, message) {
+  if (armed?.key === key) { const a = armed.action; disarm(); a(); return }
+  disarm()
+  armed = { key, action, timer: setTimeout(disarm, 4000) }
+  if (message) toast(message)
+  renderAll()
+}
+function disarm() { if (!armed) return; clearTimeout(armed.timer); armed = null; hideToast(); renderAll() }
+const isArmed = key => armed?.key === key
+function armLabel(btn, key, normal, confirmTxt = 'Confirmer ?') {
+  btn.classList.toggle('armed', isArmed(key))
+  if (isArmed(key)) btn.textContent = confirmTxt; else btn.innerHTML = normal
+}
+
+let toastTimer = 0
+function toast(msg, ms = 4000) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms) }
+function hideToast() { $('toast').hidden = true }
+
+// ───────────────────────── vues : Préparer / Diffuser
+function setVue(v) {
+  $('vuePrep').hidden = v !== 'prep'; $('vueDiff').hidden = v !== 'diff'
+  $('tabPrep').setAttribute('aria-selected', v === 'prep'); $('tabDiff').setAttribute('aria-selected', v === 'diff')
+  store.set('jt.vue', v)
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setVue(b.dataset.vue)))
+$('btnGo').addEventListener('click', () => setVue('diff'))
+
+// ───────────────────────── conducteur (vue Diffuser)
+const rows = {}
+for (const s of DIFFUSION) {
+  const li = $('tplRow').content.firstElementChild.cloneNode(true)
+  if (s.secours) li.classList.add('secours')
+  li.querySelector('.num').textContent = s.num
+  li.querySelector('.launch').addEventListener('click', () => lancer(s.id))
+  $('rundown').appendChild(li); rows[s.id] = li
+}
+function lancer(id) {
+  if (!videos[id]) { toast('Pas de vidéo pour cet emplacement : chargez-la dans « 1 Préparer ».'); return }
+  if (!status) { toast('L’écran de diffusion n’est pas ouvert.'); return }
+  if (lecture() && status.slot === id) return
+  const s = slotById(id)
+  ask('play:' + id, () => {
+    send('play', { slot: id }); tested.add(id); store.set('jt.tested', [...tested])
+    played.at[id] = Date.now(); store.set('jt.played', played); renderAll()
+  }, lecture() ? `Recliquez pour lancer « ${s.titre} » : la vidéo en cours sera remplacée.` : `Recliquez pour lancer « ${s.titre} » dans la salle.`)
+}
+function suivante() {
+  return DIFFUSION.find(s => !s.secours && videos[s.id] && !played.at[s.id])?.id || null
+}
+function renderRows() {
+  const next = suivante()
+  for (const s of DIFFUSION) {
+    const li = rows[s.id], v = videos[s.id], live = lecture() && status.slot === s.id, fait = played.at[s.id]
+    li.className = 'row' + (s.secours ? ' secours' : '') + (live ? ' live' : fait ? ' fait' : s.id === next && !lecture() ? ' suivante' : '') + (v ? '' : ' vide')
+    const img = li.querySelector('.r-thumb'); if (v?.thumb) { if (img.src !== v.thumb) img.src = v.thumb } else img.removeAttribute('src')
+    const tag = live ? '<span class="tag direct">En direct</span>' : fait ? '<span class="tag fait">Diffusée</span>' : s.id === next ? '<span class="tag suivre">À suivre</span>' : ''
+    li.querySelector('.r-titre').innerHTML = esc(s.titre) + tag
+    li.querySelector('.r-info').textContent = !v ? 'Pas de vidéo : à charger dans « Préparer »'
+      : live ? `${status.paused ? 'En pause' : 'En cours'} · reste ${fmtTime(status.dur - status.t)}`
+      : fait ? `Lancée à ${heure(fait)} · ${fmtTime(v.duration)}`
+      : `${s.heure} · ${fmtTime(v.duration)}`
+    const b = li.querySelector('.launch')
+    b.disabled = !v || live
+    armLabel(b, 'play:' + s.id, live ? '● À l’écran' : `▶ Lancer <kbd>${s.num}</kbd>`, lecture() ? 'Confirmer (remplace)' : 'Confirmer ▶')
+  }
+}
+$('btnRaz').addEventListener('click', () => ask('raz', () => { played = { day: today, at: {} }; store.set('jt.played', played); renderAll() }, 'Recliquez pour remettre le conducteur à zéro (les vidéos restent chargées).'))
+
+// ───────────────────────── cartes de chargement (vue Préparer)
+const cards = {}
+for (const s of SLOTS) {
+  const el = $('tplSlot').content.firstElementChild.cloneNode(true)
+  if (s.secours) el.classList.add('secours')
+  if (s.boucle) el.classList.add('boucle')
+  el.querySelector('.num').textContent = s.num
+  el.querySelector('h3').textContent = s.court === 'Secours' ? 'Clôture de secours' : s.court
+  el.querySelector('.heure').textContent = s.heure
+  const input = el.querySelector('input'), drop = el.querySelector('.drop')
+  input.addEventListener('change', () => { if (input.files[0]) addFile(s.id, input.files[0]); input.value = '' })
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over') })
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'))
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) addFile(s.id, f) })
+  el.querySelector('.tester').addEventListener('click', () => tester(s.id))
+  el.querySelector('.apercu').addEventListener('click', () => apercu(s.id))
+  el.querySelector('.suppr').addEventListener('click', () => ask('suppr:' + s.id, async () => {
+    await deleteVideo(s.id); delete videos[s.id]; tested.delete(s.id); store.set('jt.tested', [...tested]); if (s.boucle) send('attente-maj'); renderAll(); storage()
+  }, `Recliquez sur ✕ pour retirer « ${s.titre} ».`))
+  $('slots').appendChild(el); cards[s.id] = el
+}
+function tester(id) {
+  if (!status) { toast('Ouvrez d’abord l’écran de diffusion (étape B).'); return }
+  if (slotById(id).boucle) { // la boucle passe sur l’écran d’attente
+    const go = () => { send('attente'); tested.add(id); store.set('jt.tested', [...tested]); renderAll(); toast('La boucle d’attente tourne sur l’écran de la salle.') }
+    if (lecture()) ask('test:' + id, go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et passer à la boucle d’attente.'); else go()
+    return
+  }
+  const go = () => { send('play', { slot: id }); tested.add(id); store.set('jt.tested', [...tested]); renderAll(); toast('Lecture sur l’écran de la salle. « Attente » (Échap, deux fois) pour arrêter.') }
+  if (lecture()) ask('test:' + id, go, 'Une vidéo est à l’écran : recliquez pour la remplacer par ce test.'); else go()
+}
+
+// Vérifie que le navigateur sait lire le fichier, mesure durée et définition, fait une vignette, puis enregistre.
+async function addFile(id, file) {
+  const card = cards[id], drop = card.querySelector('.drop'), meta = card.querySelector('.meta')
+  if (lecture() && status.slot === id) { toast('Cette vidéo est à l’écran : attendez la fin pour la remplacer.'); return }
+  delete erreurs[id]
+  if (!file.type.startsWith('video/') && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { erreurs[id] = 'Ce fichier n’est pas une vidéo.'; renderAll(); return }
+  drop.classList.add('busy'); meta.textContent = 'Vérification de la vidéo…'
+  try {
+    const info = await probe(file)
+    const entry = { blob: file, name: file.name, size: file.size, type: file.type, ...info, savedAt: Date.now() }
+    await saveVideo(id, entry)
+    videos[id] = { ...entry, blob: undefined }
+    tested.delete(id); store.set('jt.tested', [...tested])
+    if (slotById(id).boucle) send('attente-maj')
+  } catch (e) {
+    erreurs[id] = e.message; drop.classList.remove('busy'); renderAll(); return
+  }
+  drop.classList.remove('busy'); renderAll(); storage()
+}
+function probe(file) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file)
+    v.muted = true; v.preload = 'auto'; v.src = url
+    const free = () => { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url) }
+    const fail = msg => { free(); reject(new Error(msg)) }
+    const to = setTimeout(() => fail('La vidéo ne se charge pas. Convertissez-la en MP4 (H.264 + AAC), voir l’aide.'), 15000)
+    v.onerror = () => { clearTimeout(to); fail('Format non lisible par ce navigateur. Convertissez-la en MP4 (H.264 + AAC), voir l’aide.') }
+    v.onloadedmetadata = () => { v.currentTime = Math.min(2, (v.duration || 1) / 3) }
+    v.onseeked = () => {
+      clearTimeout(to)
+      let thumb = ''
+      try { const c = document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * (v.videoHeight || 9) / (v.videoWidth || 16)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); thumb = c.toDataURL('image/jpeg', 0.8) } catch { /* */ }
+      const info = { duration: v.duration, w: v.videoWidth, h: v.videoHeight, thumb }
+      free()
+      if (!info.w) return reject(new Error('Le son se lit mais pas l’image : convertissez en MP4 H.264.'))
+      resolve(info)
+    }
+  })
+}
+function renderCards() {
+  for (const s of SLOTS) {
+    const card = cards[s.id], v = videos[s.id], live = s.boucle ? enBoucle() : lecture() && status.slot === s.id
+    const drop = card.querySelector('.drop'), img = card.querySelector('.thumb'), meta = card.querySelector('.meta'), badge = card.querySelector('.badge')
+    drop.classList.toggle('has', !!v)
+    img.hidden = !v?.thumb; if (v?.thumb && img.src !== v.thumb) img.src = v.thumb
+    card.querySelector('.tester').disabled = !v || live
+    if (s.boucle) card.querySelector('.suppr').title = 'Retirer la boucle (l’écran d’attente fixe revient)'
+    card.querySelector('.apercu').disabled = !v
+    const sup = card.querySelector('.suppr'); sup.disabled = !v || live; armLabel(sup, 'suppr:' + s.id, '✕', 'Retirer ?')
+    armLabel(card.querySelector('.tester'), 'test:' + s.id, live ? '● À l’écran' : s.boucle ? 'Passer en attente' : 'Tester sur l’écran', 'Confirmer le test')
+    if (drop.classList.contains('busy')) continue
+    if (erreurs[s.id]) { meta.innerHTML = `<span class="err">${esc(erreurs[s.id])}</span>${v ? '<br>La vidéo précédente reste en place.' : ''}`; if (!v) { badge.textContent = 'Erreur'; badge.className = 'badge ko' } else { badge.textContent = 'Prête'; badge.className = 'badge ok' } continue }
+    if (!v) { meta.textContent = s.boucle ? 'Facultative. Sans elle, l’écran d’attente fixe s’affiche.' : s.secours ? 'Conseillée : une version sûre de la clôture.' : 'Aucune vidéo chargée.'; badge.textContent = s.boucle ? 'Facultative' : 'À charger'; badge.className = 'badge'; continue }
+    const q = v.h >= 2000 ? '4K' : v.h >= 1000 ? 'Full HD' : v.h >= 700 ? 'HD' : 'basse déf.'
+    meta.innerHTML = `<b>${esc(v.name)}</b><br>${fmtTime(v.duration)} · ${q} (${v.w}×${v.h}) · ${fmtSize(v.size)}`
+    badge.textContent = live ? (s.boucle ? 'Tourne à l’écran' : 'À l’écran') : tested.has(s.id) ? 'Prête · testée ✓' : 'Prête'
+    badge.className = 'badge ' + (live ? 'live' : 'ok')
+  }
+}
+
+// ───────────────────────── aperçu local (n'apparaît pas dans la salle)
+async function apercu(id) {
+  const e = await loadVideo(id); if (!e) return
+  const v = $('apVideo'); if (v.src) URL.revokeObjectURL(v.src)
+  v.src = URL.createObjectURL(e.blob); v.volume = 0.3
+  $('apTitre').textContent = `Aperçu · ${slotById(id).titre}`
+  $('apercu').showModal(); v.play().catch(() => {})
+}
+$('apFermer').addEventListener('click', () => $('apercu').close())
+$('apercu').addEventListener('close', () => $('apVideo').pause())
+
+// ───────────────────────── messages de l'écran
+function onMessage(m) {
+  if (m?.to !== 'regie') return
+  if (m.type === 'status') {
+    screens[m.screenId] = m.at
+    const prev = status; status = m
+    const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : ''
+    if (vu(prev) && vu(prev) !== vu(m)) $('retour').hidden = true
+    renderAll()
+  } else if (m.type === 'frame' && ((lecture() && m.slot === status.slot) || (enBoucle() && m.slot === 'attente'))) {
+    const r = $('retour'); r.src = m.img; r.hidden = false
+  }
+}
+setInterval(() => { // perte de l'écran
+  const now = Date.now()
+  for (const k in screens) if (now - screens[k] > 3000) delete screens[k]
+  if (!Object.keys(screens).length && status) { status = null; $('retour').hidden = true }
+  renderAll()
+}, 1000)
+send('ping')
+
+// ───────────────────────── écran de la salle (vue Diffuser)
+function renderPgm() {
+  const s = status, live = lecture(), n = Object.keys(screens).length
+  const mode = !s ? 'off' : live ? (s.paused ? 'pause' : 'lecture') : s.mode
+  $('moniteur').dataset.mode = !s ? 'off' : live ? 'lecture' : enBoucle() ? 'boucle' : s.mode
+  if (enBoucle() && $('retour').hidden && videos.attente?.thumb) { $('retour').src = videos.attente.thumb; $('retour').hidden = false }
+  if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
+  const etat = $('etat'); etat.className = 'etat ' + mode
+  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : 'Écran d’attente', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
+  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : 'Aucune vidéo en cours'
+  const reste = live ? s.dur - s.t : 0
+  $('tEcoule').textContent = live ? fmtTime(s.t) : '00:00'
+  $('tReste').textContent = live ? fmtTime(reste) : '--:--'
+  $('resteBox').classList.toggle('bientot', live && !s.paused && reste <= 10)
+  $('tFin').textContent = live ? (s.paused ? 'en pause' : heure(Date.now() + reste * 1000)) : '--'
+  $('barre').style.width = live && s.dur ? `${(s.t / s.dur) * 100}%` : '0'
+  $('btnPause').disabled = !live; $('btnPause').innerHTML = (live && s.paused ? '▶ Reprendre' : '❚❚ Pause') + ' <kbd>Espace</kbd>'
+  for (const b of ['btnMoins', 'btnPlus', 'btnRestart']) $(b).disabled = !live
+  armLabel($('btnRestart'), 'restart', '⟲ Début', 'Confirmer ⟲')
+  armLabel($('btnAttente'), 'attente', 'Attente <kbd>Échap</kbd>', 'Confirmer : arrêter')
+  armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
+  $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
+  $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
+  $('btnSonBoucle').hidden = !videos.attente; $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Boucle : sans le son' : 'Boucle : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
+  // mire (vue Préparer)
+  $('btnMire').disabled = live; $('btnMire').innerHTML = (s?.mode === 'mire' ? 'Masquer la mire' : 'Afficher la mire') + ' <kbd>M</kbd>'; $('btnMire').classList.toggle('on', s?.mode === 'mire')
+  // pastille d'en-tête, visible depuis les deux vues
+  const pill = $('ecranPill')
+  pill.className = 'pill ' + (!s ? 'off' : live ? 'live' : n > 1 || !s.activated ? 'warn' : 'ok')
+  pill.querySelector('span').textContent = !s ? 'Écran non connecté' : live ? `En direct · ${fmtTime(reste)}` : n > 1 ? `${n} écrans ouverts` : s.activated ? 'Écran prêt' : 'Écran à activer'
+  const infos = []
+  if (s) {
+    infos.push(`${s.screenW}×${s.screenH}`, s.fullscreen ? 'plein écran ✓' : 'pas en plein écran')
+    if (live && s.frames > 120) infos.push(`images perdues ${((s.dropped / s.frames) * 100).toFixed(1)} %`)
+  }
+  $('infos').textContent = infos.join(' · ')
+  renderAlerte()
+}
+
+// alertes : le problème, et les solutions en un clic (posées sur le retour écran : la page ne bouge pas)
+let lastAlert = ''
+function renderAlerte() {
+  const s = status, a = $('alerte'), n = Object.keys(screens).length
+  let html = '', cls = ''
+  if (!s) html = ''
+  else if (s.problem) {
+    cls = 'ko'
+    html = `⚠ ${esc(s.problem)}<div class="acts">
+      <button class="btn pri" data-act="relancer">Relancer au même moment</button>
+      ${s.slot === 'cloture' && videos.secours ? '<button class="btn on" data-act="secours">Passer à la clôture de secours</button>' : ''}
+      <button class="btn" data-act="attente">Écran d’attente</button>
+      <button class="btn" data-act="recharger">Recharger l’écran</button></div>`
+  } else if (n > 1) { cls = 'warn'; html = 'Plusieurs écrans de diffusion sont ouverts : fermez ceux qui ne sont pas sur le projecteur.' }
+  else if (!s.activated) { cls = 'warn'; html = 'Cliquez une fois dans la fenêtre de diffusion (sur le projecteur) pour autoriser le son et le plein écran.' }
+  else if (s.soundBlocked) { cls = 'warn'; html = 'La vidéo joue sans le son. Cliquez une fois sur l’écran de diffusion, puis « Rétablir le son ».' }
+  else if (!s.fullscreen) { cls = 'warn'; html = 'L’écran n’est pas en plein écran : cliquez dans la fenêtre de diffusion et appuyez sur F.' }
+  else if (lecture() && s.frames > 300 && s.dropped / s.frames > 0.03) { cls = 'warn'; html = 'L’image saccade. Fermez les autres applications, branchez le secteur ; sinon, chargez la version Full HD.' }
+  if (html !== lastAlert) { a.innerHTML = html; a.className = 'alerte ' + cls; a.hidden = !html; lastAlert = html }
+}
+$('alerte').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return
+  if (act === 'relancer' && status?.slot) send('play', { slot: status.slot, from: Math.max(0, (status.t || 0) - 1) })
+  if (act === 'secours') { send('play', { slot: 'secours' }); tested.add('secours'); played.at.secours = Date.now(); store.set('jt.played', played) }
+  if (act === 'attente') send('attente')
+  if (act === 'recharger') send('reload')
+})
+
+// ───────────────────────── commandes
+function ouvrirEcran() {
+  const w = window.open('ecran.html', 'jt-ecran-attente', 'popup,width=1280,height=720')
+  if (!w) toast('Le navigateur a bloqué la fenêtre : autorisez les pop-up pour ce site, ou ouvrez ecran.html dans un nouvel onglet.', 7000)
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-act=ouvrir]')) ouvrirEcran() })
+const stop = (type, label) => () => { if (lecture()) ask(type, () => send(type), `Recliquez pour arrêter la vidéo (${label}).`); else send(type) }
+const doAttente = stop('attente', 'écran d’attente'), doNoir = stop('noir', 'écran noir')
+$('btnPause').addEventListener('click', () => send(status?.paused ? 'resume' : 'pause'))
+$('btnRestart').addEventListener('click', () => ask('restart', () => send('restart'), 'Recliquez pour reprendre la vidéo depuis le début.'))
+$('btnMoins').addEventListener('click', () => send('seek', { delta: -10 }))
+$('btnPlus').addEventListener('click', () => send('seek', { delta: 10 }))
+$('btnAttente').addEventListener('click', doAttente)
+$('btnNoir').addEventListener('click', doNoir)
+$('btnMire').addEventListener('click', () => { if (!status) return toast('Ouvrez d’abord l’écran de diffusion.'); if (!lecture()) send('mire') })
+$('btnBip').addEventListener('click', () => { if (!status) return toast('Ouvrez d’abord l’écran de diffusion.'); send('bip') })
+$('vol').addEventListener('input', e => { $('volOut').textContent = `${e.target.value} %`; store.set('jt.vol', e.target.value); send('volume', { v: e.target.value / 100 }) })
+$('btnMute').addEventListener('click', () => send('mute', { muted: !status?.muted }))
+$('btnSonBoucle').addEventListener('click', () => { const on = status?.sonBoucle === false; store.set('jt.sonBoucle', on); send('sonBoucle', { on }) })
+send('sonBoucle', { on: store.get('jt.sonBoucle', true) })
+const aide = open => { $('aide').hidden = !open; $('btnAide').setAttribute('aria-expanded', String(open)) }
+$('btnAide').addEventListener('click', () => aide($('aide').hidden))
+$('aideFermer').addEventListener('click', () => aide(false))
+const savedVol = store.get('jt.vol', null); if (savedVol) { $('vol').value = savedVol; $('volOut').textContent = `${savedVol} %`; send('volume', { v: savedVol / 100 }) }
+
+addEventListener('keydown', e => {
+  if (e.target.closest('input[type=range],textarea,dialog') || e.metaKey || e.ctrlKey || e.altKey) return
+  const k = e.key
+  if (/^[1-4]$/.test(k)) { lancer(SLOTS[+k - 1].id); e.preventDefault() }
+  else if (k === ' ') { if (lecture()) send(status.paused ? 'resume' : 'pause'); e.preventDefault() }
+  else if (k === 'Escape') { if (armed) disarm(); else if (!$('aide').hidden) aide(false); else doAttente() }
+  else if (k === 'n' || k === 'N') doNoir()
+  else if (k === 'm' || k === 'M') $('btnMire').click()
+  else if (k === 'b' || k === 'B') $('btnBip').click()
+  else if (k === 'ArrowLeft' && lecture()) send('seek', { delta: -10 })
+  else if (k === 'ArrowRight' && lecture()) send('seek', { delta: 10 })
+})
+
+// ───────────────────────── liste de vérification
+const MANUEL = [
+  ['mire', 'Mire vue sur le projecteur, cadre blanc entier'],
+  ['bip', 'Bip entendu au fond de la salle, volume réglé'],
+  ['secteur', 'Ordinateur sur secteur, notifications coupées'],
+  ['usb', 'Vidéos copiées sur clé USB + VLC installé (plan C)'],
+]
+function checks() {
+  const s = status, avec = DIFFUSION.filter(x => videos[x.id])
+  return [
+    ['Vidéos chargées', `${avec.length}/4`, DIFFUSION.filter(x => !x.secours).every(x => videos[x.id])],
+    ['Écran ouvert et activé', '', !!(s && s.activated)],
+    ['Plein écran sur le projecteur', '', !!(s && s.fullscreen)],
+    ['Chaque vidéo testée sur l’écran', `${avec.filter(x => tested.has(x.id)).length}/${avec.length}`, avec.length > 0 && avec.every(x => tested.has(x.id))],
+  ]
+}
+let lastCheck = ''
+function renderCheck() {
+  const auto = checks(), done = auto.filter(x => x[2]).length + MANUEL.filter(([k]) => manual[k]).length
+  const html = auto.map(([l, c, ok]) => `<li class="${ok ? 'done' : ''}"><label><input type="checkbox" disabled ${ok ? 'checked' : ''}>${l}${c ? ` (${c})` : ''}<span class="auto">automatique</span></label></li>`).join('')
+    + MANUEL.map(([k, l]) => `<li class="${manual[k] ? 'done' : ''}"><label><input type="checkbox" data-k="${k}" ${manual[k] ? 'checked' : ''}>${l}</label></li>`).join('')
+  if (html !== lastCheck) { $('check').innerHTML = html; lastCheck = html }
+  const c = $('prepCount'); c.textContent = `${done}/8`; c.className = 'count' + (done === 8 ? ' ok' : '')
+  const go = $('btnGo'); go.disabled = !auto[0][2]
+  go.textContent = done === 8 ? 'Tout est prêt : passer en diffusion →' : `Passer en diffusion (${8 - done} point${8 - done > 1 ? 's' : ''} non vérifié${8 - done > 1 ? 's' : ''}) →`
+}
+$('check').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; manual[k] = e.target.checked; store.set('jt.check', manual); renderCheck() })
+
+async function storage() {
+  const p = await persistStorage(), i = await storageInfo()
+  $('stockage').textContent = `Les vidéos sont gardées dans ce navigateur, sur cet ordinateur, même après fermeture${p ? '' : ' (le navigateur n’a pas garanti leur conservation : gardez la clé USB)'}.` + (i ? ` Espace utilisé : ${fmtSize(i.used)} sur ${fmtSize(i.quota)}.` : '')
+}
+
+function renderAll() { renderRows(); renderCards(); renderPgm(); renderCheck() }
+
+// ───────────────────────── dépannage
+const DEP = [
+  ['L’écran de la salle reste noir ou « Écran non connecté »', ['Cliquez sur « Ouvrir l’écran de diffusion ».', 'Glissez la fenêtre sur le projecteur, cliquez dedans : elle passe en plein écran.', 'La régie et l’écran doivent être dans le même navigateur (Chrome), à la même adresse.']],
+  ['Pas de son dans la salle', ['« Bip de test » (touche B) doit faire sonner les enceintes.', 'Sinon : réglez la sortie son de l’ordinateur sur le HDMI ou la table de mixage (réglages son du système).', 'Vérifiez que l’écran a été activé d’un clic et que le volume n’est pas à 0.']],
+  ['L’image saccade', ['Fermez les autres applications et onglets, branchez le secteur.', 'Si l’ordinateur peine en 4K, chargez la version Full HD.', 'Chrome : Paramètres › Système › « Utiliser l’accélération graphique » activé.']],
+  ['La vidéo se bloque ou affiche une erreur', ['Bouton « Relancer au même moment » sur le retour écran.', 'Pendant la clôture : « Passer à la clôture de secours ».', 'Si l’écran ne répond plus : « Recharger l’écran », recliquez dedans, puis relancez.']],
+  ['La vidéo ne se charge pas dans la régie', ['Elle doit être en MP4 (H.264 + AAC). Conversion gratuite : HandBrake, préréglage « Fast 1080p30 » ou « Super HQ 2160p60 4K ».', 'Les .mov ProRes et .mkv ne sont pas lus par tous les navigateurs.']],
+  ['Le navigateur ou l’ordinateur plante (plan C)', ['Relancez le navigateur et la régie : les vidéos sont conservées.', 'Sinon, lisez la vidéo depuis la clé USB avec VLC : double-clic sur le fichier, puis F.']],
+  ['Le projecteur coupe les bords', ['Affichez la mire : le cadre blanc doit être entièrement visible.', 'Sinon, désactivez le « surbalayage » (overscan) dans le menu du projecteur.']],
+]
+$('depannage').innerHTML = DEP.map(([q, sol]) => `<details><summary>${q}</summary><ol>${sol.map(x => `<li>${x}</li>`).join('')}</ol></details>`).join('')
+
+// ───────────────────────── démarrage
+;(async () => {
+  const all = await loadAll()
+  for (const s of SLOTS) if (all[s.id]) { const { blob, ...rest } = all[s.id]; videos[s.id] = rest }
+  const pretes = DIFFUSION.filter(x => !x.secours).every(x => videos[x.id])
+  setVue(store.get('jt.vue', null) || (pretes ? 'diff' : 'prep'))
+  renderAll(); storage(); keepAwake()
+})()
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})

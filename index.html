@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Régie · JT du Var</title>
+<meta name="theme-color" content="#232969">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/regie.css">
+</head>
+<body>
+<header class="top">
+  <img src="assets/logo-departement-blanc.png" alt="Le Département du Var" class="logo">
+  <div class="brand"><b>Régie</b> · JT du Var</div>
+  <nav class="tabs" role="tablist" aria-label="Étapes">
+    <button role="tab" id="tabPrep" aria-controls="vuePrep" data-vue="prep"><span class="step">1</span>Préparer <span class="count" id="prepCount">0/8</span></button>
+    <button role="tab" id="tabDiff" aria-controls="vueDiff" data-vue="diff"><span class="step">2</span>Diffuser</button>
+  </nav>
+  <div class="top-r">
+    <div id="ecranPill" class="pill off" role="status"><i></i><span>Écran non connecté</span></div>
+    <button id="btnAide" class="btn ghost" aria-expanded="false" aria-controls="aide">Aide</button>
+  </div>
+</header>
+
+<!-- ═════════════ 2. DIFFUSER : tout tient sur un écran, sans défiler ═════════════ -->
+<main id="vueDiff" class="vue diff" role="tabpanel" aria-labelledby="tabDiff">
+  <section class="card conducteur" aria-labelledby="hCond">
+    <div class="sec-head"><h2 id="hCond">Conducteur</h2><button id="btnRaz" class="lien">Remettre à zéro</button></div>
+    <ol id="rundown" class="rundown"></ol>
+    <p class="hint">Un clic sur « Lancer », puis un second pour confirmer. Clavier : touches <kbd>1</kbd> à <kbd>4</kbd>, deux fois.</p>
+  </section>
+
+  <section class="card pgm" aria-labelledby="hPgm">
+    <div class="sec-head"><h2 id="hPgm">Écran de la salle</h2><span id="etat" class="etat attente">Écran d’attente</span></div>
+    <div class="moniteur" id="moniteur" data-mode="off">
+      <img id="retour" alt="" hidden>
+      <div class="m-attente" aria-hidden="true"><b>JT <span>du</span> Var</b><i></i></div>
+      <div class="m-mire" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="m-off"><p>L’écran de diffusion n’est pas ouvert.</p><button class="btn pri" data-act="ouvrir">Ouvrir l’écran de diffusion</button></div>
+      <div id="alerte" class="alerte" hidden role="alert"></div>
+    </div>
+    <div class="ant-titre" id="antTitre">Aucune vidéo en cours</div>
+    <div class="temps">
+      <div><small>Écoulé</small><b id="tEcoule">00:00</b></div>
+      <div class="reste" id="resteBox"><small>Reste</small><b id="tReste">--:--</b></div>
+      <div class="fin"><small>Fin prévue</small><b id="tFin">--</b></div>
+    </div>
+    <div class="barre" aria-hidden="true"><div id="barre"></div></div>
+    <div class="cmds">
+      <div class="grp">
+        <button id="btnPause" class="btn big" disabled>❚❚ Pause <kbd>Espace</kbd></button>
+        <button id="btnMoins" class="btn" disabled title="Flèche gauche">−10 s</button>
+        <button id="btnPlus" class="btn" disabled title="Flèche droite">+10 s</button>
+        <button id="btnRestart" class="btn" disabled>⟲ Début</button>
+      </div>
+      <div class="grp">
+        <button id="btnAttente" class="btn">Attente <kbd>Échap</kbd></button>
+        <button id="btnNoir" class="btn">Noir <kbd>N</kbd></button>
+      </div>
+    </div>
+    <div class="son">
+      <label for="vol">Volume</label>
+      <input id="vol" type="range" min="0" max="100" value="100">
+      <output id="volOut">100 %</output>
+      <button id="btnMute" class="btn">Couper le son</button>
+      <button id="btnSonBoucle" class="btn" hidden title="Son de la boucle d’attente (VARIA)">Boucle : avec le son</button>
+      <span class="infos" id="infos"></span>
+    </div>
+  </section>
+</main>
+
+<!-- ═════════════ 1. PRÉPARER : charger, tester, cocher ═════════════ -->
+<main id="vuePrep" class="vue prep" role="tabpanel" aria-labelledby="tabPrep" hidden>
+  <section aria-labelledby="hVid">
+    <h2 id="hVid" class="titre-etape"><span class="step">A</span>Charger les 4 vidéos <small class="sous-titre">+ la boucle d’attente (facultative)</small></h2>
+    <div class="slots" id="slots"></div>
+  </section>
+
+  <div class="prep-bas">
+    <section class="card" aria-labelledby="hTest">
+      <h2 id="hTest" class="titre-etape"><span class="step">B</span>Tester l’écran et le son</h2>
+      <ol class="etapes">
+        <li><button class="btn pri" data-act="ouvrir">Ouvrir l’écran de diffusion</button><span>Glissez la fenêtre sur le projecteur, puis cliquez dedans.</span></li>
+        <li><button id="btnMire" class="btn">Afficher la mire <kbd>M</kbd></button><span>Le cadre blanc doit être entièrement visible.</span></li>
+        <li><button id="btnBip" class="btn">🔊 Bip de test <kbd>B</kbd></button><span>On doit l’entendre au fond de la salle.</span></li>
+        <li><span class="sans-btn">Testez chaque vidéo avec son bouton « Tester sur l’écran ».</span></li>
+      </ol>
+    </section>
+    <section class="card" aria-labelledby="hCheck">
+      <h2 id="hCheck" class="titre-etape"><span class="step">C</span>Vérifier</h2>
+      <ul class="check" id="check"></ul>
+      <button id="btnGo" class="btn go" disabled>Tout est prêt : passer en diffusion →</button>
+      <p class="note" id="stockage"></p>
+    </section>
+  </div>
+</main>
+
+<!-- AIDE / DÉPANNAGE : panneau latéral, accessible depuis les deux vues -->
+<aside class="aide" id="aide" hidden aria-labelledby="hAide">
+  <div class="aide-head"><h2 id="hAide">En cas de problème</h2><button class="btn" id="aideFermer">Fermer</button></div>
+  <div id="depannage"></div>
+  <h3>Raccourcis clavier</h3>
+  <p class="kbd"><kbd>1</kbd>–<kbd>4</kbd> lancer (deux fois) · <kbd>Espace</kbd> pause · <kbd>Échap</kbd> attente (deux fois en diffusion) · <kbd>N</kbd> noir · <kbd>M</kbd> mire · <kbd>B</kbd> bip · <kbd>←</kbd> <kbd>→</kbd> ±10 s</p>
+</aside>
+
+<dialog id="apercu">
+  <div class="ap-head"><b id="apTitre">Aperçu</b><span>Visible uniquement ici, pas dans la salle</span><button class="btn" id="apFermer">Fermer</button></div>
+  <video id="apVideo" controls playsinline></video>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<template id="tplRow">
+  <li class="row">
+    <span class="num"></span>
+    <img class="r-thumb" alt="">
+    <div class="r-txt"><b class="r-titre"></b><small class="r-info"></small></div>
+    <button class="btn launch">▶ Lancer</button>
+  </li>
+</template>
+
+<template id="tplSlot">
+  <article class="card slot">
+    <div class="slot-head"><span class="num"></span><div class="sh-t"><h3></h3><small class="heure"></small></div><span class="badge"></span></div>
+    <label class="drop">
+      <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" hidden>
+      <img class="thumb" alt="" hidden>
+      <span class="drop-t">Glisser la vidéo ici<br><u>ou choisir un fichier</u></span>
+      <span class="drop-change">Remplacer</span>
+    </label>
+    <p class="meta"></p>
+    <div class="slot-cmds">
+      <button class="btn tester" disabled>Tester sur l’écran</button>
+      <button class="btn apercu" disabled title="Aperçu ici, pas dans la salle">Aperçu</button>
+      <button class="btn suppr" disabled title="Retirer la vidéo" aria-label="Retirer la vidéo">✕</button>
+    </div>
+  </article>
+</template>
+
+<script type="module" src="js/regie.js"></script>
+</body>
+</html>

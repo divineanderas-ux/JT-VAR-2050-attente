@@ -1,0 +1,3 @@
+{ "name": "Régie JT du Var", "short_name": "Régie JT", "start_url": "./index.html", "display": "standalone",
+  "background_color": "#1a1f55", "theme_color": "#232969", "lang": "fr",
+  "icons": [{ "src": "assets/logo-departement-blanc.png", "sizes": "any", "type": "image/png" }] }

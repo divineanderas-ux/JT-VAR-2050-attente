@@ -1,0 +1,11 @@
+// Garde la régie disponible hors ligne après une première visite (les vidéos, elles, sont dans le navigateur).
+const CACHE = 'jt-regie-attente-v1'
+const FILES = ['./', 'index.html', 'ecran.html', 'css/regie.css', 'css/ecran.css', 'js/shared.js', 'js/regie.js', 'js/ecran.js',
+  'assets/logo-departement-blanc.png', 'assets/fonts/BloggerSans-Regular.woff', 'assets/fonts/BloggerSans-Medium.woff', 'assets/fonts/BloggerSans-Bold.woff', 'manifest.webmanifest']
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting() })
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x))))); self.clients.claim() })
+// réseau d'abord (pour avoir la dernière version), cache si pas de réseau
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return
+  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r }).catch(() => caches.match(e.request, { ignoreSearch: true })))
+})

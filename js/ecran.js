@@ -148,6 +148,7 @@ function onMessage(m) {
     case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; ctrlDirect(); report(); break
     case 'mute': st.muted = m.muted; players.forEach(p => { p.muted = m.muted }); vAtt.muted = m.muted || !sonBoucle; ctrlDirect(); if (!m.muted) st.soundBlocked = false; report(); break
     case 'sonBoucle': sonBoucle = m.on !== false; vAtt.muted = st.muted || !sonBoucle; ctrlDirect(); report(); break
+    case 'varia': ctrlDirect({ touche: m.touche }); setTimeout(report, 300); break // touches 1 à 4 de VARIA
     case 'attenteSource': if (['direct', 'video', 'fixe'].includes(m.source) && m.source !== source) { source = m.source; boucle() } else report(); break
     case 'attente-maj': if (st.mode === 'attente') boucle(); else attKey = null; break
     case 'bip': bip(); break
@@ -167,7 +168,7 @@ function report() {
     videoW: v.videoWidth || 0, videoH: v.videoHeight || 0, dropped: q ? q.droppedVideoFrames : 0, frames: q ? q.totalVideoFrames : 0,
     boucle: st.mode === 'attente' && source === 'video' && !!st.boucle, sonBoucle, attenteSource: source,
     direct: st.mode === 'attente' && source === 'direct',
-    v: 8, quizPret: st.quizPret, // version de l'écran (la régie demande une mise à jour si elle est plus ancienne)
+    v: 9, quizPret: st.quizPret, varia: (() => { try { return fD.contentWindow.__etat?.() || null } catch { return null } })(), // version de l'écran (la régie demande une mise à jour si elle est plus ancienne)
     slide: st.slide ?? -1,
     problem: st.problem, at: Date.now(),
   })

@@ -36,7 +36,7 @@
         <div class="q-btns"><button id="quizLancer" class="btn launch">▶ Lancer <kbd>Q</kbd></button><button id="quizStop" class="btn stop" disabled>■ Arrêter</button></div>
       </li>
     </ol>
-    <p class="hint">Un clic sur « Lancer », puis un second pour confirmer. Clavier : touches <kbd>1</kbd> à <kbd>4</kbd>, deux fois.</p>
+    <p class="hint">Un clic sur « Lancer », puis un second pour confirmer. Clavier : <kbd>Maj</kbd>+<kbd>1</kbd> à <kbd>4</kbd>, deux fois. (<kbd>1</kbd> à <kbd>4</kbd> seuls : VARIA.)</p>
   </section>
 
   <section class="card pgm" aria-labelledby="hPgm">
@@ -78,6 +78,13 @@
         <option value="video">Boucle vidéo</option>
         <option value="fixe">Écran fixe</option>
       </select>
+      <div class="varia-btns" id="variaBtns" role="group" aria-label="VARIA en direct">
+        <span class="sel-att">VARIA</span>
+        <button class="btn" data-touche="1" title="L’heure en grand + QR code + date (recliquez pour revenir)"><kbd>1</kbd> Heure + QR</button>
+        <button class="btn" data-touche="2" title="VARIA annonce le programme"><kbd>2</kbd> Programme</button>
+        <button class="btn" data-touche="3" title="Présentation de la web app puis QR code"><kbd>3</kbd> Web app</button>
+        <button class="btn" data-touche="4" title="Qui contacter sur place"><kbd>4</kbd> Aide</button>
+      </div>
       <button id="btnSonBoucle" class="btn" title="Voix de VARIA pendant l’attente">Attente : avec le son</button>
       <span class="infos" id="infos"></span>
     </div>
@@ -132,7 +139,7 @@
   <div class="aide-head"><h2 id="hAide">En cas de problème</h2><button class="btn" id="aideFermer">Fermer</button></div>
   <div id="depannage"></div>
   <h3>Raccourcis clavier</h3>
-  <p class="kbd"><kbd>1</kbd>–<kbd>4</kbd> lancer (deux fois) · <kbd>Espace</kbd> pause · <kbd>Échap</kbd> attente (deux fois en diffusion) · <kbd>N</kbd> noir · <kbd>M</kbd> mire · <kbd>B</kbd> bip · <kbd>←</kbd> <kbd>→</kbd> ±10 s</p>
+  <p class="kbd"><kbd>1</kbd>–<kbd>4</kbd> VARIA (1 = heure + QR code) · <kbd>Maj</kbd>+<kbd>1</kbd>–<kbd>4</kbd> lancer une vidéo (deux fois) · <kbd>Espace</kbd> pause · <kbd>Échap</kbd> attente (deux fois en diffusion) · <kbd>N</kbd> noir · <kbd>M</kbd> mire · <kbd>B</kbd> bip · <kbd>←</kbd> <kbd>→</kbd> ±10 s</p>
 </aside>
 
 <dialog id="apercu">

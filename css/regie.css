@@ -67,6 +67,7 @@ kbd{font:600 12px/1 'Blogger Sans',system-ui,sans-serif;padding:3px 6px;border-r
 .row.live .launch{background:var(--ko);border-color:var(--ko)}
 .row.vide{opacity:.5}
 .quizliste{margin-top:8px}
+.varia-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.varia-btns .btn{padding:6px 10px;font-size:14px}.varia-btns .btn.on{background:var(--sky);border-color:var(--sky);color:#0f1240}
 .row.quizrow{border:1.5px solid rgba(78,171,210,.45);grid-template-columns:34px 88px 1fr auto}
 .row.quizrow .num{background:var(--sky)}
 .q-vign{display:grid;place-items:center;font-weight:800;letter-spacing:.12em;color:var(--sky);border:1px solid rgba(78,171,210,.4)}

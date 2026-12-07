@@ -85,7 +85,7 @@ function renderRows() {
       : `${s.heure} · ${fmtTime(v.duration)}`
     const b = li.querySelector('.launch')
     b.disabled = !v || live
-    armLabel(b, 'play:' + s.id, live ? '● À l’écran' : `▶ Lancer <kbd>${s.num}</kbd>`, lecture() ? 'Confirmer (remplace)' : 'Confirmer ▶')
+    armLabel(b, 'play:' + s.id, live ? '● À l’écran' : `▶ Lancer <kbd>Maj+${s.num}</kbd>`, lecture() ? 'Confirmer (remplace)' : 'Confirmer ▶')
   }
 }
 $('btnRaz').addEventListener('click', () => ask('raz', () => { played = { day: today, at: {} }; store.set('jt.played', played); renderAll() }, 'Recliquez pour remettre le conducteur à zéro (les vidéos restent chargées).'))
@@ -260,7 +260,7 @@ function renderPgm() {
   armLabel($('btnRestart'), 'restart', '⟲ Début', 'Confirmer ⟲')
   armLabel($('btnAttente'), 'attente', 'Attente <kbd>Échap</kbd>', 'Confirmer : arrêter')
   armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
-  renderQuiz()
+  renderQuiz(); renderVaria()
   $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
   $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
   $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Attente : sans le son' : 'Attente : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
@@ -316,7 +316,23 @@ function ouvrirEcran() {
 document.addEventListener('click', e => { if (e.target.closest('[data-act=ouvrir]')) ouvrirEcran() })
 const stop = (type, label) => () => { if (lecture()) ask(type, () => send(type), `Recliquez pour arrêter la vidéo (${label}).`); else send(type) }
 const enQuiz = () => status?.mode === 'quiz'
-const VERSION_ECRAN = 8, aJour = () => (status?.v || 0) >= VERSION_ECRAN
+const VERSION_ECRAN = 9, aJour = () => (status?.v || 0) >= VERSION_ECRAN
+// VARIA en direct : les touches 1 à 4 de la page VARIA, envoyées à l'écran de la salle
+function touche(n) {
+  if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
+  if (!enDirect()) return toast(lecture() || enQuiz() || enSlide() ? 'VARIA n’est pas à l’écran : revenez d’abord à l’attente (Échap).' : 'L’attente n’est pas « VARIA en direct » : choisissez-la dans le menu « Attente ».', 6000)
+  if ((status.v || 0) < 9) return toast('L’écran de la salle n’est pas à jour : cliquez sur « Mettre à jour l’écran ».', 7000)
+  send('varia', { touche: n })
+}
+$('variaBtns').addEventListener('click', e => { const b = e.target.closest('[data-touche]'); if (b) touche(+b.dataset.touche) })
+function renderVaria() {
+  const ok = enDirect(), v = status?.varia
+  $('variaBtns').querySelectorAll('[data-touche]').forEach(b => {
+    b.disabled = !ok
+    b.classList.toggle('on', ok && !!v && (+b.dataset.touche === 1 ? v.horloge : v.mode === +b.dataset.touche))
+  })
+}
+
 // Quiz : une ligne du conducteur, avec Lancer et Arrêter. Arrêter = retour direct à l'écran d'attente.
 function lancerQuiz() {
   if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
@@ -370,7 +386,9 @@ const savedVol = store.get('jt.vol', null); if (savedVol) { $('vol').value = sav
 addEventListener('keydown', e => {
   if (e.target.closest('input[type=range],input[type=text],textarea,dialog') || e.metaKey || e.ctrlKey || e.altKey) return
   const k = e.key
-  if (/^[1-4]$/.test(k)) { lancer(SLOTS[+k - 1].id); e.preventDefault() }
+  const chiffre = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4 }[e.code] // position de la touche (clavier AZERTY : pas besoin de Maj)
+  if (chiffre && e.shiftKey) { lancer(SLOTS[chiffre - 1].id); e.preventDefault() } // Maj + 1 à 4 : vidéos
+  else if (chiffre) { touche(chiffre); e.preventDefault() } // 1 à 4 : VARIA
   else if (k === ' ') { if (lecture()) send(status.paused ? 'resume' : 'pause'); e.preventDefault() }
   else if (k === 'Escape') { if (armed) disarm(); else if (!$('aide').hidden) aide(false); else doAttente() }
   else if (k === 'n' || k === 'N') doNoir()

@@ -1848,7 +1848,9 @@ window.dispatchEvent(new Event("mascotte-prete"));
     if ("muet" in m) window.__muet = !!m.muet;
     if ("pause" in m) window.__pause(m.pause);
     if (audioCourant) { audioCourant.volume = window.__volume; audioCourant.muted = window.__muet || window.__estEnPause(); }
+    if ("touche" in m && [1, 2, 3, 4].includes(m.touche)) choisir(m.touche);   // touches 1 à 4 envoyées par la régie
   };
+  window.__etat = () => ({ mode: modeCourant, horloge: horlogeSeule && modeCourant === 1 });
 
   /* ---------- Touches ---------- */
   function choisir(m) {

@@ -109,13 +109,19 @@ for (const s of SLOTS) {
   el.querySelector('.suppr').addEventListener('click', () => ask('suppr:' + s.id, async () => {
     await deleteVideo(s.id); delete videos[s.id]; tested.delete(s.id); store.set('jt.tested', [...tested]); if (s.boucle) send('attente-maj'); renderAll(); storage()
   }, `Recliquez sur ✕ pour retirer « ${s.titre} ».`))
+  if (s.boucle) {
+    el.querySelector('.slot-head').insertAdjacentHTML('afterend', `<label class="att-choix">Afficher
+      <select class="selCarte"><option value="direct">VARIA en direct</option><option value="video">Boucle vidéo (à charger)</option><option value="fixe">Écran fixe</option></select></label>
+      <img class="att-apercu" src="assets/apercu-varia-direct.jpg" alt="VARIA en direct : heure, programme, web app">`)
+    el.querySelector('.selCarte').addEventListener('change', e => { $('selAttente').value = e.target.value; $('selAttente').dispatchEvent(new Event('change')) })
+  }
   $('slots').appendChild(el); cards[s.id] = el
 }
 function tester(id) {
   if (!status) { toast('Ouvrez d’abord l’écran de diffusion (étape B).'); return }
   if (slotById(id).boucle) { // la boucle passe sur l’écran d’attente
-    const go = () => { send('attente'); tested.add(id); store.set('jt.tested', [...tested]); renderAll(); toast('La boucle d’attente tourne sur l’écran de la salle.') }
-    if (lecture()) ask('test:' + id, go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et passer à la boucle d’attente.'); else go()
+    const go = () => { send('attente'); tested.add(id); store.set('jt.tested', [...tested]); renderAll(); toast('L’écran d’attente s’affiche dans la salle.') }
+    if (lecture()) ask('test:' + id, go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et passer à l’écran d’attente.'); else go()
     return
   }
   const go = () => { send('play', { slot: id }); tested.add(id); store.set('jt.tested', [...tested]); renderAll(); toast('Lecture sur l’écran de la salle. « Attente » (Échap, deux fois) pour arrêter.') }
@@ -172,9 +178,24 @@ function renderCards() {
     card.querySelector('.apercu').disabled = !v
     const sup = card.querySelector('.suppr'); sup.disabled = !v || live; armLabel(sup, 'suppr:' + s.id, '✕', 'Retirer ?')
     armLabel(card.querySelector('.tester'), 'test:' + s.id, live ? '● À l’écran' : s.boucle ? 'Passer en attente' : 'Tester sur l’écran', 'Confirmer le test')
+    if (s.boucle) { // carte « Écran d’attente » : prête d’office en direct ou fixe ; à charger seulement pour la boucle vidéo
+      const src = $('selAttente').value, sel = card.querySelector('.selCarte'), ap = card.querySelector('.att-apercu')
+      if (sel.value !== src) sel.value = src
+      const enAtt = status?.mode === 'attente'
+      card.querySelector('.tester').disabled = enAtt
+      armLabel(card.querySelector('.tester'), 'test:' + s.id, enAtt ? '● À l’écran' : 'Afficher dans la salle', 'Confirmer')
+      if (src !== 'video') {
+        drop.hidden = true; ap.hidden = src !== 'direct'
+        card.querySelector('.apercu').disabled = src !== 'direct'; sup.hidden = true
+        meta.innerHTML = src === 'direct' ? 'Rien à charger : la page de VARIA est dans la régie.<br>Heure, programme en direct, annonces, web app et QR code.' : 'Logo et titre du JT, sans animation.'
+        badge.textContent = enAtt ? 'À l’écran' : 'Prête ✓'; badge.className = 'badge ' + (enAtt ? 'live' : 'ok')
+        continue
+      }
+      drop.hidden = false; ap.hidden = true; sup.hidden = false
+    }
     if (drop.classList.contains('busy')) continue
     if (erreurs[s.id]) { meta.innerHTML = `<span class="err">${esc(erreurs[s.id])}</span>${v ? '<br>La vidéo précédente reste en place.' : ''}`; if (!v) { badge.textContent = 'Erreur'; badge.className = 'badge ko' } else { badge.textContent = 'Prête'; badge.className = 'badge ok' } continue }
-    if (!v) { meta.textContent = s.boucle ? 'Facultative. Sans elle, l’écran d’attente fixe s’affiche.' : s.secours ? 'Conseillée : une version sûre de la clôture.' : 'Aucune vidéo chargée.'; badge.textContent = s.boucle ? 'Facultative' : 'À charger'; badge.className = 'badge'; continue }
+    if (!v) { meta.textContent = s.boucle ? 'Chargez la boucle MP4. Sans elle, l’écran fixe s’affiche.' : s.secours ? 'Conseillée : une version sûre de la clôture.' : 'Aucune vidéo chargée.'; badge.textContent = 'À charger'; badge.className = 'badge'; continue }
     const q = v.h >= 2000 ? '4K' : v.h >= 1000 ? 'Full HD' : v.h >= 700 ? 'HD' : 'basse déf.'
     meta.innerHTML = `<b>${esc(v.name)}</b><br>${fmtTime(v.duration)} · ${q} (${v.w}×${v.h}) · ${fmtSize(v.size)}`
     badge.textContent = live ? (s.boucle ? 'Tourne à l’écran' : 'À l’écran') : tested.has(s.id) ? 'Prête · testée ✓' : 'Prête'
@@ -184,6 +205,7 @@ function renderCards() {
 
 // ───────────────────────── aperçu local (n'apparaît pas dans la salle)
 async function apercu(id) {
+  if (slotById(id).boucle && $('selAttente').value === 'direct') { window.open('attente/mascotte.html', 'jt-apercu-varia'); return } // aperçu de VARIA en direct, ici seulement
   const e = await loadVideo(id); if (!e) return
   const v = $('apVideo'); if (v.src) URL.revokeObjectURL(v.src)
   v.src = URL.createObjectURL(e.blob); v.volume = 0.3
@@ -305,7 +327,7 @@ send('sonBoucle', { on: store.get('jt.sonBoucle', true) })
 $('selAttente').value = store.get('jt.attenteSource', 'direct')
 const envoyerSource = () => send('attenteSource', { source: $('selAttente').value })
 $('selAttente').addEventListener('change', () => {
-  store.set('jt.attenteSource', $('selAttente').value); envoyerSource()
+  store.set('jt.attenteSource', $('selAttente').value); envoyerSource(); renderAll()
   if ($('selAttente').value === 'video' && !videos.attente) toast('Pas de boucle vidéo chargée : l’écran fixe s’affichera. Chargez-la dans « Préparer ».', 6000)
 })
 envoyerSource()

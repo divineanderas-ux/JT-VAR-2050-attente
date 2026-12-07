@@ -15,6 +15,7 @@
   <nav class="tabs" role="tablist" aria-label="Étapes">
     <button role="tab" id="tabPrep" aria-controls="vuePrep" data-vue="prep"><span class="step">1</span>Préparer <span class="count" id="prepCount">0/8</span></button>
     <button role="tab" id="tabDiff" aria-controls="vueDiff" data-vue="diff"><span class="step">2</span>Diffuser</button>
+    <button role="tab" id="tabSlides" aria-controls="vueSlides" data-vue="slides"><span class="step">3</span>Slides <span class="count" id="slidesCount">0</span></button>
   </nav>
   <div class="top-r">
     <div id="ecranPill" class="pill off" role="status"><i></i><span>Écran non connecté</span></div>
@@ -72,6 +73,23 @@
       <button id="btnSonBoucle" class="btn" title="Voix de VARIA pendant l’attente">Attente : avec le son</button>
       <span class="infos" id="infos"></span>
     </div>
+  </section>
+</main>
+
+<!-- ═════════════ 3. SLIDES : un clic = la slide dans la salle ═════════════ -->
+<main id="vueSlides" class="vue slides" role="tabpanel" aria-labelledby="tabSlides" hidden>
+  <section class="card">
+    <div class="sec-head"><h2>Slides</h2>
+      <div class="sl-cmds">
+        <button id="slPrec" class="btn" title="Flèche gauche">◀ Précédente</button>
+        <button id="slSuiv" class="btn pri" title="Flèche droite">Suivante ▶</button>
+        <button id="slAttente" class="btn">Retour à l’attente <kbd>Échap</kbd></button>
+        <label class="btn" id="slCharger">Charger les slides<input type="file" id="slFichiers" accept="image/*" multiple hidden></label>
+        <button id="slRetirer" class="btn" title="Retirer toutes les slides de cet ordinateur">✕</button>
+      </div></div>
+    <p class="hint" id="slEtat">Un clic sur une slide l’affiche dans la salle. Flèches ← → : précédente / suivante.</p>
+    <div class="sl-grille" id="slGrille"></div>
+    <label class="sl-vide drop" id="slDrop" hidden>Glissez ici toutes les slides d’un coup (PNG ou JPG)<br><u>ou choisir les fichiers</u><input type="file" accept="image/*" multiple hidden></label>
   </section>
 </main>
 

@@ -34,6 +34,10 @@ async function tx(mode, fn) {
 export const saveVideo = (id, entry) => tx('readwrite', st => st.put(entry, id))
 export const loadVideo = id => tx('readonly', st => st.get(id))
 export const deleteVideo = id => tx('readwrite', st => st.delete(id))
+// slides : une seule entrée { list: [{ name, blob, thumb }], savedAt }
+export const saveSlides = entry => saveVideo('__slides', entry)
+export const loadSlides = () => loadVideo('__slides')
+export const deleteSlides = () => deleteVideo('__slides')
 export async function loadAll() {
   const out = {}
   for (const s of SLOTS) out[s.id] = await loadVideo(s.id)

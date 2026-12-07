@@ -112,6 +112,17 @@ kbd{font:600 12px/1 'Blogger Sans',system-ui,sans-serif;padding:3px 6px;border-r
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
 .slot{display:flex;flex-direction:column;padding:14px}
 .slot.secours{border-style:dashed;border-color:var(--rose)}
+.sl-cmds{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sl-cmds label.btn{cursor:pointer}
+.sl-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:10px;max-height:calc(100vh - 230px);overflow:auto;padding:2px}
+.sl-item{display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:10px;border:2px solid transparent;background:#10133d;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.sl-item img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;display:block}
+.sl-item span{font-size:13px;line-height:1.25}.sl-item b{color:var(--orange);margin-right:4px}
+.sl-item:hover{border-color:var(--line)}
+.sl-item.on{border-color:var(--ko);box-shadow:0 0 0 3px rgba(255,93,93,.25)}
+.sl-item.armed{border-color:var(--orange);animation:blink .7s infinite}
+.sl-vide{display:grid;place-items:center;text-align:center;min-height:260px;margin-top:10px;border:2px dashed var(--line);border-radius:12px;cursor:pointer;color:var(--mut)}
+.sl-vide.over{border-color:var(--sky);background:rgba(78,171,210,.1)}
 .slot.boucle{border-color:var(--sky)}.slot.boucle .num{background:var(--sky)}
 .att-choix{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:10px}
 .att-choix select{flex:1;font:inherit;padding:6px 8px;border-radius:8px;background:#1d2160;color:#fff;border:1px solid var(--sky)}

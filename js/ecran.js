@@ -1,5 +1,5 @@
 // Écran public : affiche ce que la régie commande, rien d'autre. Aucun bouton visible une fois activé.
-import { loadVideo, channel, keepAwake, persistStorage } from './shared.js'
+import { loadVideo, loadSlides, channel, keepAwake, persistStorage } from './shared.js'
 
 const $ = id => document.getElementById(id)
 const players = [$('vA'), $('vB')]
@@ -30,6 +30,7 @@ function show(mode) {
   st.mode = mode
   $('attente').classList.toggle('on', mode === 'attente')
   $('noir').classList.toggle('on', mode === 'noir')
+  $('slide').classList.toggle('on', mode === 'slide')
   $('mire').classList.toggle('on', mode === 'mire')
   players.forEach((p, i) => p.classList.toggle('on', mode === 'lecture' && i === active))
   if (mode !== 'lecture') players.forEach(p => { p.pause() })
@@ -57,6 +58,19 @@ async function boucle() {
     vAtt.classList.add('on'); st.boucle = true
   } catch { st.boucle = false; vAtt.classList.remove('on') }
   report()
+}
+
+// ── Slides : image plein écran (une vidéo en cours est arrêtée)
+let slidesCache = null, slideUrl = null
+async function montrerSlide(i) {
+  try {
+    if (!slidesCache) slidesCache = await loadSlides()
+    const e = slidesCache?.list?.[i]; if (!e) return
+    const url = URL.createObjectURL(e.blob), img = $('slideImg')
+    await new Promise((ok, ko) => { const t = new Image(); t.onload = ok; t.onerror = ko; t.src = url }) // prête avant d'apparaître
+    img.src = url; if (slideUrl) URL.revokeObjectURL(slideUrl); slideUrl = url
+    st.slide = i; show('slide')
+  } catch { st.problem = 'Slide illisible'; report() }
 }
 
 // ── Lecture d'une vidéo stockée
@@ -126,6 +140,8 @@ function onMessage(m) {
     case 'seek': if (st.mode === 'lecture') { cur().currentTime = Math.max(0, cur().currentTime + (m.delta || 0)) } report(); break
     case 'attente': show('attente'); break
     case 'noir': show('noir'); break
+    case 'slide': montrerSlide(m.i); break
+    case 'slides-maj': slidesCache = null; if (st.mode === 'slide') show('attente'); break
     case 'mire': show(st.mode === 'mire' ? 'attente' : 'mire'); break
     case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; ctrlDirect(); report(); break
     case 'mute': st.muted = m.muted; players.forEach(p => { p.muted = m.muted }); vAtt.muted = m.muted || !sonBoucle; ctrlDirect(); if (!m.muted) st.soundBlocked = false; report(); break
@@ -149,6 +165,7 @@ function report() {
     videoW: v.videoWidth || 0, videoH: v.videoHeight || 0, dropped: q ? q.droppedVideoFrames : 0, frames: q ? q.totalVideoFrames : 0,
     boucle: st.mode === 'attente' && source === 'video' && !!st.boucle, sonBoucle, attenteSource: source,
     direct: st.mode === 'attente' && source === 'direct',
+    slide: st.slide ?? -1,
     problem: st.problem, at: Date.now(),
   })
 }

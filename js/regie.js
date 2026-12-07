@@ -1,7 +1,7 @@
 // Régie (côté admin), en deux étapes :
 //   1. Préparer : charger les 4 vidéos, tester l'écran et le son, cocher la liste.
 //   2. Diffuser : le conducteur à gauche, le retour de l'écran de la salle à droite. Tout tient sur un écran.
-import { SLOTS, DIFFUSION, slotById, saveVideo, loadVideo, deleteVideo, loadAll, persistStorage, storageInfo, channel, fmtTime, fmtSize, keepAwake } from './shared.js'
+import { SLOTS, DIFFUSION, slotById, saveSlides, loadSlides, deleteSlides, saveVideo, loadVideo, deleteVideo, loadAll, persistStorage, storageInfo, channel, fmtTime, fmtSize, keepAwake } from './shared.js'
 
 const $ = id => document.getElementById(id)
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('attente.' + k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem('attente.' + k, JSON.stringify(v)) } catch { /* */ } } }
@@ -42,8 +42,8 @@ function hideToast() { $('toast').hidden = true }
 
 // ───────────────────────── vues : Préparer / Diffuser
 function setVue(v) {
-  $('vuePrep').hidden = v !== 'prep'; $('vueDiff').hidden = v !== 'diff'
-  $('tabPrep').setAttribute('aria-selected', v === 'prep'); $('tabDiff').setAttribute('aria-selected', v === 'diff')
+  $('vuePrep').hidden = v !== 'prep'; $('vueDiff').hidden = v !== 'diff'; $('vueSlides').hidden = v !== 'slides'
+  $('tabPrep').setAttribute('aria-selected', v === 'prep'); $('tabDiff').setAttribute('aria-selected', v === 'diff'); $('tabSlides').setAttribute('aria-selected', v === 'slides')
   store.set('jt.vue', v)
 }
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setVue(b.dataset.vue)))
@@ -222,7 +222,7 @@ function onMessage(m) {
     if (!screens[m.screenId]) { send('sonBoucle', { on: store.get('jt.sonBoucle', true) }); send('attenteSource', { source: $('selAttente').value }) }
     screens[m.screenId] = m.at
     const prev = status; status = m
-    const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : x?.mode === 'attente' && x.direct ? 'direct' : ''
+    const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : x?.mode === 'attente' && x.direct ? 'direct' : x?.mode === 'slide' ? 's:' + x.slide : ''
     if (vu(prev) && vu(prev) !== vu(m)) $('retour').hidden = true
     renderAll()
   } else if (m.type === 'frame' && ((lecture() && m.slot === status.slot) || (enBoucle() && m.slot === 'attente'))) {
@@ -241,13 +241,14 @@ send('ping')
 function renderPgm() {
   const s = status, live = lecture(), n = Object.keys(screens).length
   const mode = !s ? 'off' : live ? (s.paused ? 'pause' : 'lecture') : s.mode
-  $('moniteur').dataset.mode = !s ? 'off' : live ? 'lecture' : enBoucle() || enDirect() ? 'boucle' : s.mode
+  $('moniteur').dataset.mode = !s ? 'off' : live ? 'lecture' : enBoucle() || enDirect() || enSlide() ? 'boucle' : s.mode
+  if (enSlide() && slides[s.slide]?.thumb && $('retour').getAttribute('src') !== slides[s.slide].thumb) { $('retour').src = slides[s.slide].thumb; $('retour').hidden = false }
   if (enDirect() && $('retour').hidden) { $('retour').src = 'assets/apercu-varia-direct.jpg'; $('retour').hidden = false } // VARIA en direct : image de repère
   if (enBoucle() && $('retour').hidden && videos.attente?.thumb) { $('retour').src = videos.attente.thumb; $('retour').hidden = false }
   if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
   const etat = $('etat'); etat.className = 'etat ' + mode
-  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
-  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : 'Aucune vidéo en cours'
+  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', slide: enSlide() ? `Slide ${s.slide + 1} / ${slides.length}` : 'Slide', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
+  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : enSlide() ? `Slide : ${nomSlide(slides[s.slide]?.name || '')}` : 'Aucune vidéo en cours'
   const reste = live ? s.dur - s.t : 0
   $('tEcoule').textContent = live ? fmtTime(s.t) : '00:00'
   $('tReste').textContent = live ? fmtTime(reste) : '--:--'
@@ -348,6 +349,8 @@ addEventListener('keydown', e => {
   else if (k === 'b' || k === 'B') $('btnBip').click()
   else if (k === 'ArrowLeft' && lecture()) send('seek', { delta: -10 })
   else if (k === 'ArrowRight' && lecture()) send('seek', { delta: 10 })
+  else if (k === 'ArrowLeft' && !$('vueSlides').hidden) slideVers(slideCourante() - 1)
+  else if (k === 'ArrowRight' && !$('vueSlides').hidden) slideVers(slideCourante() + 1)
 })
 
 // ───────────────────────── liste de vérification
@@ -383,7 +386,59 @@ async function storage() {
   $('stockage').textContent = `Les vidéos sont gardées dans ce navigateur, sur cet ordinateur, même après fermeture${p ? '' : ' (le navigateur n’a pas garanti leur conservation : gardez la clé USB)'}.` + (i ? ` Espace utilisé : ${fmtSize(i.used)} sur ${fmtSize(i.quota)}.` : '')
 }
 
-function renderAll() { renderRows(); renderCards(); renderPgm(); renderCheck() }
+// ───────────────────────── slides (vue Slides) : stockées sur cet ordinateur, comme les vidéos
+let slides = [] // [{ name, thumb }] (sans les fichiers)
+const enSlide = () => status?.mode === 'slide'
+const slideCourante = () => (enSlide() ? status.slide : -1)
+async function chargerSlides(files) {
+  const imgs = [...files].filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }))
+  if (!imgs.length) return toast('Aucune image dans ces fichiers.')
+  $('slEtat').textContent = `Préparation de ${imgs.length} slides…`
+  const list = []
+  for (const f of imgs) {
+    let thumb = ''
+    try { const b = await createImageBitmap(f); const c = document.createElement('canvas'); c.width = 384; c.height = Math.round(384 * b.height / b.width); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); thumb = c.toDataURL('image/jpeg', 0.75) } catch { continue }
+    list.push({ name: f.name, blob: f, thumb })
+  }
+  await saveSlides({ list, savedAt: Date.now() })
+  slides = list.map(({ name, thumb }) => ({ name, thumb })); send('slides-maj')
+  toast(`${slides.length} slides chargées.`); renderSlides(true); storage()
+}
+function nomSlide(n) { return n.replace(/\.[a-z]+$/i, '').replace(/^\d+[_ -]*/, '').replace(/_/g, ' ') }
+function slideVers(i) {
+  if (!slides.length) return
+  if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
+  i = Math.max(0, Math.min(slides.length - 1, i))
+  const go = () => send('slide', { i })
+  if (lecture()) ask('slide:' + i, go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher la slide.'); else go()
+}
+let slidesSig = ''
+function renderSlides(force) {
+  const cur = slideCourante(), sig = slides.length + '|' + cur + '|' + (armed?.key || '')
+  $('slidesCount').textContent = slides.length
+  $('slDrop').hidden = !!slides.length; $('slGrille').hidden = !slides.length
+  for (const b of ['slPrec', 'slSuiv', 'slRetirer']) $(b).disabled = !slides.length
+  $('slAttente').disabled = !enSlide()
+  $('slEtat').textContent = !slides.length ? 'Aucune slide sur cet ordinateur : glissez-les ci-dessous.' : enSlide() ? `Dans la salle : slide ${cur + 1} / ${slides.length} · ${nomSlide(slides[cur]?.name || '')}` : 'Un clic sur une slide l’affiche dans la salle. Flèches ← → : précédente / suivante.'
+  if (!force && sig === slidesSig) return
+  slidesSig = sig
+  $('slGrille').innerHTML = slides.map((s, i) => `<button class="sl-item${i === cur ? ' on' : ''}${isArmed('slide:' + i) ? ' armed' : ''}" data-i="${i}"><img src="${s.thumb}" alt=""><span><b>${i + 1}</b> ${esc(nomSlide(s.name))}</span></button>`).join('')
+}
+$('slGrille').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) slideVers(+b.dataset.i) })
+$('slPrec').addEventListener('click', () => slideVers((enSlide() ? slideCourante() : 1) - 1))
+$('slSuiv').addEventListener('click', () => slideVers(slideCourante() + 1))
+$('slAttente').addEventListener('click', () => send('attente'))
+$('slFichiers').addEventListener('change', e => { chargerSlides(e.target.files); e.target.value = '' })
+{ const d = $('slDrop'), inp = d.querySelector('input')
+  inp.addEventListener('change', () => { chargerSlides(inp.files); inp.value = '' })
+  d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over') }); d.addEventListener('dragleave', () => d.classList.remove('over'))
+  d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); chargerSlides(e.dataTransfer.files) })
+  $('vueSlides').addEventListener('dragover', e => e.preventDefault())
+  $('vueSlides').addEventListener('drop', e => { if (!d.contains(e.target)) { e.preventDefault(); chargerSlides(e.dataTransfer.files) } }) }
+$('slRetirer').addEventListener('click', () => ask('slRetirer', async () => { if (enSlide()) send('attente'); await deleteSlides(); slides = []; send('slides-maj'); renderSlides(true); storage() }, 'Recliquez sur ✕ pour retirer toutes les slides de cet ordinateur.'))
+
+function renderAll() { renderRows(); renderCards(); renderPgm(); renderCheck(); renderSlides() }
 
 // ───────────────────────── dépannage
 const DEP = [
@@ -401,6 +456,7 @@ $('depannage').innerHTML = DEP.map(([q, sol]) => `<details><summary>${q}</summar
 ;(async () => {
   const all = await loadAll()
   for (const s of SLOTS) if (all[s.id]) { const { blob, ...rest } = all[s.id]; videos[s.id] = rest }
+  const sl = await loadSlides(); slides = sl ? sl.list.map(({ name, thumb }) => ({ name, thumb })) : []
   const pretes = DIFFUSION.filter(x => !x.secours).every(x => videos[x.id])
   setVue(store.get('jt.vue', null) || (pretes ? 'diff' : 'prep'))
   renderAll(); storage(); keepAwake()

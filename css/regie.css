@@ -102,6 +102,8 @@ kbd{font:600 12px/1 'Blogger Sans',system-ui,sans-serif;padding:3px 6px;border-r
 .son{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
 .son input[type=range]{width:200px;accent-color:var(--sky);height:26px}
 .son .btn{min-height:38px;padding:6px 12px}
+.son .sel-att{margin-left:8px;font-weight:600}
+.son select.btn{cursor:pointer}
 .infos{margin-left:auto;color:var(--mut);font-size:13px}
 
 /* ── PRÉPARER */

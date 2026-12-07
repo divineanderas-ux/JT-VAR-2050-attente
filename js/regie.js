@@ -15,7 +15,8 @@ const erreurs = {} // slot → dernier message d'erreur de chargement
 const ch = channel(onMessage)
 const send = (type, extra = {}) => ch.send({ to: 'ecran', type, ...extra })
 const lecture = () => status?.mode === 'lecture'
-const enBoucle = () => status?.mode === 'attente' && !!status.boucle // la boucle d’attente tourne à l’écran
+const enBoucle = () => status?.mode === 'attente' && !!status.boucle // la boucle vidéo d’attente tourne à l’écran
+const enDirect = () => status?.mode === 'attente' && !!status.direct // VARIA en direct à l’écran
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const heure = t => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}` }
 
@@ -196,6 +197,7 @@ $('apercu').addEventListener('close', () => $('apVideo').pause())
 function onMessage(m) {
   if (m?.to !== 'regie') return
   if (m.type === 'status') {
+    if (!screens[m.screenId]) { send('sonBoucle', { on: store.get('jt.sonBoucle', true) }); send('attenteSource', { source: $('selAttente').value }) }
     screens[m.screenId] = m.at
     const prev = status; status = m
     const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : ''
@@ -221,8 +223,8 @@ function renderPgm() {
   if (enBoucle() && $('retour').hidden && videos.attente?.thumb) { $('retour').src = videos.attente.thumb; $('retour').hidden = false }
   if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
   const etat = $('etat'); etat.className = 'etat ' + mode
-  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : 'Écran d’attente', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
-  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : 'Aucune vidéo en cours'
+  etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
+  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : 'Aucune vidéo en cours'
   const reste = live ? s.dur - s.t : 0
   $('tEcoule').textContent = live ? fmtTime(s.t) : '00:00'
   $('tReste').textContent = live ? fmtTime(reste) : '--:--'
@@ -236,7 +238,7 @@ function renderPgm() {
   armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
   $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
   $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
-  $('btnSonBoucle').hidden = !videos.attente; $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Boucle : sans le son' : 'Boucle : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
+  $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Attente : sans le son' : 'Attente : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
   // mire (vue Préparer)
   $('btnMire').disabled = live; $('btnMire').innerHTML = (s?.mode === 'mire' ? 'Masquer la mire' : 'Afficher la mire') + ' <kbd>M</kbd>'; $('btnMire').classList.toggle('on', s?.mode === 'mire')
   // pastille d'en-tête, visible depuis les deux vues
@@ -300,6 +302,13 @@ $('vol').addEventListener('input', e => { $('volOut').textContent = `${e.target.
 $('btnMute').addEventListener('click', () => send('mute', { muted: !status?.muted }))
 $('btnSonBoucle').addEventListener('click', () => { const on = status?.sonBoucle === false; store.set('jt.sonBoucle', on); send('sonBoucle', { on }) })
 send('sonBoucle', { on: store.get('jt.sonBoucle', true) })
+$('selAttente').value = store.get('jt.attenteSource', 'direct')
+const envoyerSource = () => send('attenteSource', { source: $('selAttente').value })
+$('selAttente').addEventListener('change', () => {
+  store.set('jt.attenteSource', $('selAttente').value); envoyerSource()
+  if ($('selAttente').value === 'video' && !videos.attente) toast('Pas de boucle vidéo chargée : l’écran fixe s’affichera. Chargez-la dans « Préparer ».', 6000)
+})
+envoyerSource()
 const aide = open => { $('aide').hidden = !open; $('btnAide').setAttribute('aria-expanded', String(open)) }
 $('btnAide').addEventListener('click', () => aide($('aide').hidden))
 $('aideFermer').addEventListener('click', () => aide(false))

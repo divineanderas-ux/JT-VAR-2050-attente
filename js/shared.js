@@ -7,7 +7,7 @@ export const SLOTS = [
   { id: 'cloture', num: 3, titre: 'Vidéo de clôture', court: 'Clôture', heure: '16 h 30 · clôture' },
   { id: 'secours', num: 4, titre: 'Clôture de secours', court: 'Secours', heure: 'Plan B · si la clôture échoue', secours: true },
   // Boucle d'attente : pas dans le conducteur ; elle tourne en boucle sur l'écran d'attente, entre les vidéos.
-  { id: 'attente', num: '∞', titre: 'Boucle d’attente', court: 'Attente (boucle)', heure: 'Entre les vidéos · tourne en boucle', boucle: true },
+  { id: 'attente', num: '∞', titre: 'Boucle d’attente', court: 'Attente (boucle)', heure: 'Si « Attente : Boucle vidéo » est choisi', boucle: true },
 ]
 export const DIFFUSION = SLOTS.filter(s => !s.boucle) // les 4 vidéos du conducteur
 export const slotById = id => SLOTS.find(s => s.id === id)

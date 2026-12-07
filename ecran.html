@@ -15,6 +15,8 @@
   <!-- Écran d'attente aux couleurs du JT -->
   <section id="attente" class="layer on" aria-label="Écran d’attente">
     <!-- Boucle d'attente (facultative, chargée dans la régie) : par-dessus l'écran d'attente fixe -->
+    <!-- VARIA en direct (page mascotte : heure, programme en cours, annonces) ; en pause pendant les vidéos -->
+    <iframe id="fDirect" class="att-v" title="VARIA en direct" allow="autoplay; fullscreen" tabindex="-1"></iframe>
     <video id="vAtt" class="att-v" playsinline loop preload="auto" disablepictureinpicture disableremoteplayback></video>
     <div class="att-in">
       <img src="assets/logo-departement-blanc.png" alt="Le Département du Var" class="att-logo">

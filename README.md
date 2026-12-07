@@ -26,6 +26,19 @@ Pour convertir gratuitement, utilisez [HandBrake](https://handbrake.fr), préré
 
 ---
 
+## L’écran d’attente : VARIA en direct
+
+Entre les vidéos, l’écran de la salle affiche au choix (menu **Attente** dans « Diffuser ») :
+
+- **VARIA en direct** (par défaut) : la page mascotte (`attente/mascotte.html`) avec l’heure, le programme « en direct / à venir », les annonces aux bons horaires, la web app et le QR code. Elle se met en pause pendant chaque vidéo (ni image 3D, ni voix) et reprend à la fin.
+- **Boucle vidéo** : la boucle MP4 chargée dans la 5e case « Attente (boucle) ».
+- **Écran fixe** : le logo et le titre, comme avant.
+
+Le bouton **« Attente : avec / sans le son »** coupe la voix de VARIA sans toucher au son des vidéos.
+Le moteur 3D est dans `vendor/three/` : tout fonctionne hors ligne après une première visite.
+
+---
+
 ## Mettre la régie sur GitHub (une fois)
 
 1. Créez un dépôt sur GitHub, ici `JT-VAR-2050-attente`.

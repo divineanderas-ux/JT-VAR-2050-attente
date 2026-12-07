@@ -11,6 +11,16 @@ const st = {
 const urls = {} // slot → { key, url } (adresses locales des vidéos, gardées en mémoire)
 const vAtt = $('vAtt') // boucle d'attente (facultative)
 let attKey = null, sonBoucle = true
+// Source de l'écran d'attente, choisie dans la régie : 'direct' (VARIA en direct, page mascotte), 'video' (boucle MP4), 'fixe'
+let source = 'direct'
+const fD = $('fDirect'); let directCharge = false
+function ctrlDirect(m = {}) { try { fD.contentWindow.__controle?.({ volume: st.volume, muet: st.muted || !sonBoucle, ...m }) } catch { /* */ } }
+function direct(on) {
+  if (source === 'direct' && !directCharge) { fD.src = 'attente/mascotte.html?auto&integre'; directCharge = true }
+  fD.classList.toggle('on', on)
+  ctrlDirect({ pause: !on }) // en pause : plus de rendu 3D ni de voix pendant les vidéos
+}
+fD.addEventListener('load', () => direct(st.mode === 'attente' && source === 'direct'))
 
 const ch = channel(onMessage)
 const screenId = Math.random().toString(36).slice(2, 8)
@@ -23,12 +33,17 @@ function show(mode) {
   $('mire').classList.toggle('on', mode === 'mire')
   players.forEach((p, i) => p.classList.toggle('on', mode === 'lecture' && i === active))
   if (mode !== 'lecture') players.forEach(p => { p.pause() })
-  if (mode === 'attente') boucle(); else vAtt.pause()
+  boucle()
   report()
 }
 
 // ── Boucle d'attente : si elle est chargée dans la régie, elle tourne sur l'écran d'attente (elle reprend où elle en était)
 async function boucle() {
+  direct(st.mode === 'attente' && source === 'direct')
+  if (source !== 'video' || st.mode !== 'attente') {
+    vAtt.pause(); if (source !== 'video') { vAtt.classList.remove('on'); st.boucle = false }
+    report(); return
+  }
   try {
     const e = await loadVideo('attente')
     if (!e) { attKey = null; vAtt.pause(); vAtt.removeAttribute('src'); vAtt.load(); vAtt.classList.remove('on'); st.boucle = false; report(); return }
@@ -112,9 +127,10 @@ function onMessage(m) {
     case 'attente': show('attente'); break
     case 'noir': show('noir'); break
     case 'mire': show(st.mode === 'mire' ? 'attente' : 'mire'); break
-    case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; report(); break
-    case 'mute': st.muted = m.muted; players.forEach(p => { p.muted = m.muted }); vAtt.muted = m.muted || !sonBoucle; if (!m.muted) st.soundBlocked = false; report(); break
-    case 'sonBoucle': sonBoucle = m.on !== false; vAtt.muted = st.muted || !sonBoucle; report(); break
+    case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; ctrlDirect(); report(); break
+    case 'mute': st.muted = m.muted; players.forEach(p => { p.muted = m.muted }); vAtt.muted = m.muted || !sonBoucle; ctrlDirect(); if (!m.muted) st.soundBlocked = false; report(); break
+    case 'sonBoucle': sonBoucle = m.on !== false; vAtt.muted = st.muted || !sonBoucle; ctrlDirect(); report(); break
+    case 'attenteSource': if (['direct', 'video', 'fixe'].includes(m.source) && m.source !== source) { source = m.source; boucle() } else report(); break
     case 'attente-maj': if (st.mode === 'attente') boucle(); else attKey = null; break
     case 'bip': bip(); break
     case 'reload': location.reload(); break
@@ -131,7 +147,8 @@ function report() {
     volume: st.volume, muted: st.muted || v.muted, soundBlocked: st.soundBlocked, activated: st.activated,
     fullscreen: !!document.fullscreenElement, screenW: Math.round(screen.width * devicePixelRatio), screenH: Math.round(screen.height * devicePixelRatio),
     videoW: v.videoWidth || 0, videoH: v.videoHeight || 0, dropped: q ? q.droppedVideoFrames : 0, frames: q ? q.totalVideoFrames : 0,
-    boucle: st.mode === 'attente' && !!st.boucle, sonBoucle,
+    boucle: st.mode === 'attente' && source === 'video' && !!st.boucle, sonBoucle, attenteSource: source,
+    direct: st.mode === 'attente' && source === 'direct',
     problem: st.problem, at: Date.now(),
   })
 }

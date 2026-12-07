@@ -63,7 +63,13 @@
       <input id="vol" type="range" min="0" max="100" value="100">
       <output id="volOut">100 %</output>
       <button id="btnMute" class="btn">Couper le son</button>
-      <button id="btnSonBoucle" class="btn" hidden title="Son de la boucle d’attente (VARIA)">Boucle : avec le son</button>
+      <label for="selAttente" class="sel-att">Attente</label>
+      <select id="selAttente" class="btn" title="Ce que montre l’écran de la salle entre les vidéos">
+        <option value="direct">VARIA en direct</option>
+        <option value="video">Boucle vidéo</option>
+        <option value="fixe">Écran fixe</option>
+      </select>
+      <button id="btnSonBoucle" class="btn" title="Voix de VARIA pendant l’attente">Attente : avec le son</button>
       <span class="infos" id="infos"></span>
     </div>
   </section>

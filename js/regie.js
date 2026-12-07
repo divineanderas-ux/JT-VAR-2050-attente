@@ -248,7 +248,7 @@ function renderPgm() {
   if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
   const etat = $('etat'); etat.className = 'etat ' + mode
   etat.textContent = { off: 'Pas d’écran', attente: enBoucle() ? 'Attente · boucle' : enDirect() ? 'Attente · VARIA en direct' : 'Écran d’attente', slide: enSlide() ? `Slide ${s.slide + 1} / ${slides.length}` : 'Slide', quiz: 'Quiz à l’écran', noir: 'Écran noir', mire: 'Mire', lecture: '● En direct', pause: 'En pause' }[mode]
-  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : enSlide() ? `Slide : ${nomSlide(slides[s.slide]?.name || '')}` : enQuiz() ? 'Quiz du Sommet à l’écran' : 'Aucune vidéo en cours'
+  $('antTitre').textContent = s?.loading ? `Chargement : ${slotById(s.slot)?.titre}…` : live ? slotById(s.slot)?.titre || '' : s?.ended && s.mode === 'attente' ? `Terminé : ${slotById(s.ended)?.titre}. Retour à ${s.boucle ? 'la boucle d’attente' : s.direct ? 'VARIA en direct' : 'l’écran d’attente'}.` : enBoucle() ? 'Boucle d’attente en cours' : enDirect() ? 'VARIA en direct à l’écran' : enSlide() ? `Slide : ${nomSlide(slides[s.slide])}` : enQuiz() ? 'Quiz du Sommet à l’écran' : 'Aucune vidéo en cours'
   const reste = live ? s.dur - s.t : 0
   $('tEcoule').textContent = live ? fmtTime(s.t) : '00:00'
   $('tReste').textContent = live ? fmtTime(reste) : '--:--'
@@ -400,7 +400,7 @@ async function storage() {
 }
 
 // ───────────────────────── slides (vue Slides) : stockées sur cet ordinateur, comme les vidéos
-let slides = [] // [{ name, thumb }] (sans les fichiers)
+let slides = [] // [{ name, titre, thumb }] (sans les fichiers)
 const enSlide = () => status?.mode === 'slide'
 const slideCourante = () => (enSlide() ? status.slide : -1)
 async function chargerSlides(files) {
@@ -414,11 +414,41 @@ async function chargerSlides(files) {
     try { const b = await createImageBitmap(f); const c = document.createElement('canvas'); c.width = 384; c.height = Math.round(384 * b.height / b.width); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); thumb = c.toDataURL('image/jpeg', 0.75) } catch { continue }
     list.push({ name: f.name, blob: f, thumb })
   }
-  await saveSlides({ list, savedAt: Date.now() })
-  slides = list.map(({ name, thumb }) => ({ name, thumb })); send('slides-maj')
-  toast(`${slides.length} slides chargées.`); renderSlides(true); storage()
+  const avant = (await loadSlides())?.list || []
+  await saveSlides({ list: [...avant, ...list], savedAt: Date.now() })
+  slides = [...avant, ...list].map(({ name, titre, thumb }) => ({ name, titre, thumb })); send('slides-maj', { garder: slideCourante() })
+  toast(`${list.length} slide${list.length > 1 ? 's' : ''} ajoutée${list.length > 1 ? 's' : ''} à la suite (${slides.length} en tout).`); renderSlides(true); storage()
 }
-function nomSlide(n) { return n.replace(/\.[a-z]+$/i, '').replace(/^\d+[_ -]*/, '').replace(/_/g, ' ') }
+// Déplacer / supprimer : on réécrit la liste stockée ; la slide à l'écran reste affichée (sa nouvelle place est envoyée à l'écran)
+async function modifierSlides(fn) {
+  const e = await loadSlides(); if (!e) return
+  const cur = slideCourante(), ids = e.list.map((_, i) => i)
+  const ordre = fn(ids)                         // nouvel ordre, en indices de l'ancienne liste
+  e.list = ordre.map(i => e.list[i]); e.savedAt = Date.now()
+  await saveSlides(e)
+  slides = e.list.map(({ name, titre, thumb }) => ({ name, titre, thumb }))
+  const garder = cur >= 0 ? ordre.indexOf(cur) : -1
+  send('slides-maj', { garder }) // -1 : la slide affichée a été supprimée, l'écran revient à l'attente
+  renderSlides(true)
+}
+function deplacerSlide(de, vers) {
+  if (vers < 0 || vers >= slides.length || de === vers) return
+  modifierSlides(ids => { const o = ids.slice(); const [x] = o.splice(de, 1); o.splice(vers, 0, x); return o })
+}
+function supprimerSlide(i) {
+  ask('slSuppr:' + i, () => modifierSlides(ids => ids.filter(x => x !== i)).then(storage), `Recliquez sur ✕ pour supprimer la slide ${i + 1} (${nomSlide(slides[i])}).`)
+}
+function nomSlide(s) { if (!s) return ''; if (s.titre) return s.titre; return s.name.replace(/\.[a-z]+$/i, '').replace(/^\d+[_ -]*/, '').replace(/_/g, ' ') }
+// Renommer : le nouveau nom est gardé avec la slide (le fichier image ne change pas)
+async function renommerSlide(i) {
+  const n = prompt(`Nouveau nom de la slide ${i + 1} :`, nomSlide(slides[i]))
+  if (n === null) return
+  const e = await loadSlides(); if (!e?.list[i]) return
+  e.list[i].titre = n.trim() || undefined; e.savedAt = Date.now()
+  await saveSlides(e)
+  slides[i].titre = e.list[i].titre
+  renderSlides(true); renderPgm()
+}
 function slideVers(i) {
   if (!slides.length) return
   if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
@@ -433,12 +463,27 @@ function renderSlides(force) {
   $('slDrop').hidden = !!slides.length; $('slGrille').hidden = !slides.length
   for (const b of ['slPrec', 'slSuiv', 'slRetirer']) $(b).disabled = !slides.length
   $('slAttente').disabled = !enSlide()
-  $('slEtat').textContent = !slides.length ? 'Aucune slide sur cet ordinateur : glissez-les ci-dessous.' : enSlide() ? `Dans la salle : slide ${cur + 1} / ${slides.length} · ${nomSlide(slides[cur]?.name || '')}` : 'Un clic sur une slide l’affiche dans la salle. Flèches ← → : précédente / suivante.'
+  $('slEtat').textContent = !slides.length ? 'Aucune slide sur cet ordinateur : glissez-les ci-dessous.' : enSlide() ? `Dans la salle : slide ${cur + 1} / ${slides.length} · ${nomSlide(slides[cur])}` : 'Clic : afficher dans la salle · Glisser une slide : la déplacer · Survol : ◀ ▶ déplacer, ✎ renommer, ✕ supprimer · Flèches ← → : précédente / suivante.'
   if (!force && sig === slidesSig) return
   slidesSig = sig
-  $('slGrille').innerHTML = slides.map((s, i) => `<button class="sl-item${i === cur ? ' on' : ''}${isArmed('slide:' + i) ? ' armed' : ''}" data-i="${i}"><img src="${s.thumb}" alt=""><span><b>${i + 1}</b> ${esc(nomSlide(s.name))}</span></button>`).join('')
+  $('slGrille').innerHTML = slides.map((s, i) => `<div class="sl-item${i === cur ? ' on' : ''}${isArmed('slide:' + i) ? ' armed' : ''}" data-i="${i}" draggable="true" role="button" tabindex="0" title="Clic : afficher dans la salle · Glisser : déplacer">
+    <img src="${s.thumb}" alt="" draggable="false"><span><b>${i + 1}</b> ${esc(nomSlide(s))}</span>
+    <div class="sl-outils"><button data-g="${i}" title="Avancer d’une place" ${i ? '' : 'disabled'}>◀</button><button data-d="${i}" title="Reculer d’une place" ${i < slides.length - 1 ? '' : 'disabled'}>▶</button><button data-n="${i}" title="Renommer cette slide">✎</button><button data-x="${i}" class="${isArmed('slSuppr:' + i) ? 'armed' : ''}" title="Supprimer cette slide">${isArmed('slSuppr:' + i) ? 'Supprimer ?' : '✕'}</button></div></div>`).join('')
 }
-$('slGrille').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) slideVers(+b.dataset.i) })
+$('slGrille').addEventListener('click', e => {
+  const t = e.target.closest('button')
+  if (t?.dataset.g) return deplacerSlide(+t.dataset.g, +t.dataset.g - 1)
+  if (t?.dataset.d) return deplacerSlide(+t.dataset.d, +t.dataset.d + 1)
+  if (t?.dataset.x) return supprimerSlide(+t.dataset.x)
+  if (t?.dataset.n) return renommerSlide(+t.dataset.n)
+  const b = e.target.closest('[data-i]'); if (b) slideVers(+b.dataset.i)
+})
+// glisser-déposer pour réordonner
+let glisse = -1
+$('slGrille').addEventListener('dragstart', e => { const b = e.target.closest('[data-i]'); if (!b) return; glisse = +b.dataset.i; b.classList.add('glisse'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'slide') })
+$('slGrille').addEventListener('dragend', () => { glisse = -1; document.querySelectorAll('.sl-item.glisse,.sl-item.cible').forEach(x => x.classList.remove('glisse', 'cible')) })
+$('slGrille').addEventListener('dragover', e => { if (glisse < 0) return; e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.sl-item.cible').forEach(x => x.classList.remove('cible')); e.target.closest('[data-i]')?.classList.add('cible') })
+$('slGrille').addEventListener('drop', e => { if (glisse < 0) return; e.preventDefault(); e.stopPropagation(); const b = e.target.closest('[data-i]'); const de = glisse; glisse = -1; if (b) deplacerSlide(de, +b.dataset.i) })
 $('slPrec').addEventListener('click', () => slideVers((enSlide() ? slideCourante() : 1) - 1))
 $('slSuiv').addEventListener('click', () => slideVers(slideCourante() + 1))
 $('slAttente').addEventListener('click', () => send('attente'))
@@ -448,8 +493,8 @@ $('slFichiers').addEventListener('change', e => { chargerSlides(e.target.files);
   d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over') }); d.addEventListener('dragleave', () => d.classList.remove('over'))
   d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); chargerSlides(e.dataTransfer.files) })
   $('vueSlides').addEventListener('dragover', e => e.preventDefault())
-  $('vueSlides').addEventListener('drop', e => { if (!d.contains(e.target)) { e.preventDefault(); chargerSlides(e.dataTransfer.files) } }) }
-$('slRetirer').addEventListener('click', () => ask('slRetirer', async () => { if (enSlide()) send('attente'); await deleteSlides(); slides = []; send('slides-maj'); renderSlides(true); storage() }, 'Recliquez sur ✕ pour retirer toutes les slides de cet ordinateur.'))
+  $('vueSlides').addEventListener('drop', e => { if (!d.contains(e.target) && e.dataTransfer.files.length) { e.preventDefault(); chargerSlides(e.dataTransfer.files) } }) }
+$('slRetirer').addEventListener('click', () => ask('slRetirer', async () => { if (enSlide()) send('attente'); await deleteSlides(); slides = []; send('slides-maj', { garder: -1 }); renderSlides(true); storage() }, 'Recliquez sur ✕ pour retirer toutes les slides de cet ordinateur.'))
 
 function renderAll() { renderRows(); renderCards(); renderPgm(); renderCheck(); renderSlides() }
 
@@ -469,7 +514,7 @@ $('depannage').innerHTML = DEP.map(([q, sol]) => `<details><summary>${q}</summar
 ;(async () => {
   const all = await loadAll()
   for (const s of SLOTS) if (all[s.id]) { const { blob, ...rest } = all[s.id]; videos[s.id] = rest }
-  const sl = await loadSlides(); slides = sl ? sl.list.map(({ name, thumb }) => ({ name, thumb })) : []
+  const sl = await loadSlides(); slides = sl ? sl.list.map(({ name, titre, thumb }) => ({ name, titre, thumb })) : []
   const pretes = DIFFUSION.filter(x => !x.secours).every(x => videos[x.id])
   setVue(store.get('jt.vue', null) || (pretes ? 'diff' : 'prep'))
   renderAll(); storage(); keepAwake()

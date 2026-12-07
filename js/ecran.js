@@ -144,7 +144,7 @@ function onMessage(m) {
     case 'noir': show('noir'); break
     case 'slide': montrerSlide(m.i); break
     case 'quiz': show('quiz'); break
-    case 'slides-maj': slidesCache = null; if (st.mode === 'slide') show('attente'); break
+    case 'slides-maj': slidesCache = null; if (st.mode === 'slide') { if (m.garder >= 0) { st.slide = m.garder; report() } else show('attente') } break
     case 'mire': show(st.mode === 'mire' ? 'attente' : 'mire'); break
     case 'volume': st.volume = m.v; players.forEach(p => { p.volume = m.v }); vAtt.volume = m.v; ctrlDirect(); report(); break
     case 'mute': st.muted = m.muted; players.forEach(p => { p.muted = m.muted }); vAtt.muted = m.muted || !sonBoucle; ctrlDirect(); if (!m.muted) st.soundBlocked = false; report(); break

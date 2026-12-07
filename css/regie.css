@@ -122,6 +122,13 @@ kbd{font:600 12px/1 'Blogger Sans',system-ui,sans-serif;padding:3px 6px;border-r
 .sl-item:hover{border-color:var(--line)}
 .sl-item.on{border-color:var(--ko);box-shadow:0 0 0 3px rgba(255,93,93,.25)}
 .sl-item.armed{border-color:var(--orange);animation:blink .7s infinite}
+.sl-item{position:relative}
+.sl-item.glisse{opacity:.4}.sl-item.cible{border-color:var(--sky);border-style:dashed}
+.sl-outils{position:absolute;top:10px;right:10px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.sl-item:hover .sl-outils,.sl-item:focus-within .sl-outils{opacity:1}
+.sl-outils button{font:700 13px inherit;min-width:30px;height:28px;padding:0 8px;border-radius:7px;border:0;background:rgba(16,19,61,.92);color:#fff;cursor:pointer}
+.sl-outils button:hover{background:var(--indigo)}.sl-outils button:disabled{opacity:.35;cursor:default}
+.sl-outils button[data-x]:hover,.sl-outils button.armed{background:var(--ko)}
 .sl-vide{display:grid;place-items:center;text-align:center;min-height:260px;margin-top:10px;border:2px dashed var(--line);border-radius:12px;cursor:pointer;color:var(--mut)}
 .sl-vide.over{border-color:var(--sky);background:rgba(78,171,210,.1)}
 .slot.boucle{border-color:var(--sky)}.slot.boucle .num{background:var(--sky)}

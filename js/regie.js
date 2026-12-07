@@ -222,7 +222,7 @@ function onMessage(m) {
     if (!screens[m.screenId]) { send('sonBoucle', { on: store.get('jt.sonBoucle', true) }); send('attenteSource', { source: $('selAttente').value }) }
     screens[m.screenId] = m.at
     const prev = status; status = m
-    const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : ''
+    const vu = x => x?.mode === 'lecture' ? 'l:' + x.slot : x?.mode === 'attente' && x.boucle ? 'boucle' : x?.mode === 'attente' && x.direct ? 'direct' : ''
     if (vu(prev) && vu(prev) !== vu(m)) $('retour').hidden = true
     renderAll()
   } else if (m.type === 'frame' && ((lecture() && m.slot === status.slot) || (enBoucle() && m.slot === 'attente'))) {
@@ -241,7 +241,8 @@ send('ping')
 function renderPgm() {
   const s = status, live = lecture(), n = Object.keys(screens).length
   const mode = !s ? 'off' : live ? (s.paused ? 'pause' : 'lecture') : s.mode
-  $('moniteur').dataset.mode = !s ? 'off' : live ? 'lecture' : enBoucle() ? 'boucle' : s.mode
+  $('moniteur').dataset.mode = !s ? 'off' : live ? 'lecture' : enBoucle() || enDirect() ? 'boucle' : s.mode
+  if (enDirect() && $('retour').hidden) { $('retour').src = 'assets/apercu-varia-direct.jpg'; $('retour').hidden = false } // VARIA en direct : image de repère
   if (enBoucle() && $('retour').hidden && videos.attente?.thumb) { $('retour').src = videos.attente.thumb; $('retour').hidden = false }
   if (live && $('retour').hidden && videos[s.slot]?.thumb) { $('retour').src = videos[s.slot].thumb; $('retour').hidden = false }
   const etat = $('etat'); etat.className = 'etat ' + mode

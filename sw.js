@@ -1,5 +1,5 @@
 // Garde la régie disponible hors ligne après une première visite (les vidéos, elles, sont dans le navigateur).
-const CACHE = 'jt-regie-attente-v7'
+const CACHE = 'jt-regie-attente-v8'
 const FILES = ['./', 'index.html', 'ecran.html', 'css/regie.css', 'css/ecran.css', 'js/shared.js', 'js/regie.js', 'js/ecran.js',
   'assets/logo-departement-blanc.png', 'assets/fonts/BloggerSans-Regular.woff', 'assets/fonts/BloggerSans-Medium.woff', 'assets/fonts/BloggerSans-Bold.woff', 'manifest.webmanifest',
   'attente/mascotte.html', 'assets/apercu-varia-direct.jpg', 'vendor/three/three.module.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js']

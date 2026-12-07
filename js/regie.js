@@ -260,7 +260,7 @@ function renderPgm() {
   armLabel($('btnRestart'), 'restart', '⟲ Début', 'Confirmer ⟲')
   armLabel($('btnAttente'), 'attente', 'Attente <kbd>Échap</kbd>', 'Confirmer : arrêter')
   armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
-  $('btnQuiz').classList.toggle('on', enQuiz()); armLabel($('btnQuiz'), 'quiz', enQuiz() ? '● Quiz à l’écran' : '⛶ Quiz plein écran <kbd>Q</kbd>', 'Confirmer : quiz')
+  $('btnQuiz').classList.toggle('on', enQuiz()); armLabel($('btnQuiz'), 'quiz', enQuiz() ? '✕ Quitter le quiz <kbd>Q</kbd>' : '⛶ Quiz plein écran <kbd>Q</kbd>', 'Confirmer : quiz')
   $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
   $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
   $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Attente : sans le son' : 'Attente : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
@@ -319,7 +319,7 @@ const enQuiz = () => status?.mode === 'quiz'
 const VERSION_ECRAN = 7, aJour = () => (status?.v || 0) >= VERSION_ECRAN
 function quiz() {
   if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
-  if (enQuiz()) return
+  if (enQuiz()) { send('attente'); return } // le même bouton sert à quitter le quiz
   if (!aJour()) return toast('L’écran de la salle n’est pas à jour : cliquez sur « Mettre à jour l’écran » (sur le retour écran), puis recliquez dans l’écran de la salle.', 8000)
   const go = () => { send('quiz'); toast('Sur l’écran de la salle : cliquez une fois au milieu du quiz (« VAR TV 2050 ») pour le son et le plein écran.', 9000) }
   if (lecture()) ask('quiz', go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher le quiz.'); else go()

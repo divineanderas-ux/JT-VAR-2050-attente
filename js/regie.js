@@ -293,6 +293,7 @@ function renderAlerte() {
       <button class="btn" data-act="attente">Écran d’attente</button>
       <button class="btn" data-act="recharger">Recharger l’écran</button></div>`
   } else if (n > 1) { cls = 'warn'; html = 'Plusieurs écrans de diffusion sont ouverts : fermez ceux qui ne sont pas sur le projecteur.' }
+  else if (!aJour()) { cls = 'warn'; html = 'L’écran de la salle est une ancienne version (pas de quiz ni de slides).<div class="acts"><button class="btn pri" data-act="recharger">Mettre à jour l’écran</button></div>Ensuite, cliquez une fois dans l’écran de la salle.' }
   else if (!s.activated) { cls = 'warn'; html = 'Cliquez une fois dans la fenêtre de diffusion (sur le projecteur) pour autoriser le son et le plein écran.' }
   else if (s.soundBlocked) { cls = 'warn'; html = 'La vidéo joue sans le son. Cliquez une fois sur l’écran de diffusion, puis « Rétablir le son ».' }
   else if (!s.fullscreen) { cls = 'warn'; html = 'L’écran n’est pas en plein écran : cliquez dans la fenêtre de diffusion et appuyez sur F.' }
@@ -315,10 +316,13 @@ function ouvrirEcran() {
 document.addEventListener('click', e => { if (e.target.closest('[data-act=ouvrir]')) ouvrirEcran() })
 const stop = (type, label) => () => { if (lecture()) ask(type, () => send(type), `Recliquez pour arrêter la vidéo (${label}).`); else send(type) }
 const enQuiz = () => status?.mode === 'quiz'
+const VERSION_ECRAN = 7, aJour = () => (status?.v || 0) >= VERSION_ECRAN
 function quiz() {
   if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
   if (enQuiz()) return
-  if (lecture()) ask('quiz', () => send('quiz'), 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher le quiz.'); else send('quiz')
+  if (!aJour()) return toast('L’écran de la salle n’est pas à jour : cliquez sur « Mettre à jour l’écran » (sur le retour écran), puis recliquez dans l’écran de la salle.', 8000)
+  const go = () => { send('quiz'); toast('Sur l’écran de la salle : cliquez une fois au milieu du quiz (« VAR TV 2050 ») pour le son et le plein écran.', 9000) }
+  if (lecture()) ask('quiz', go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher le quiz.'); else go()
 }
 $('btnQuiz').addEventListener('click', quiz)
 const doAttente = stop('attente', 'écran d’attente'), doNoir = stop('noir', 'écran noir')

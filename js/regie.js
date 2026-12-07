@@ -260,7 +260,7 @@ function renderPgm() {
   armLabel($('btnRestart'), 'restart', '⟲ Début', 'Confirmer ⟲')
   armLabel($('btnAttente'), 'attente', 'Attente <kbd>Échap</kbd>', 'Confirmer : arrêter')
   armLabel($('btnNoir'), 'noir', 'Noir <kbd>N</kbd>', 'Confirmer : noir')
-  $('btnQuiz').classList.toggle('on', enQuiz()); armLabel($('btnQuiz'), 'quiz', enQuiz() ? '✕ Quitter le quiz <kbd>Q</kbd>' : '⛶ Quiz plein écran <kbd>Q</kbd>', 'Confirmer : quiz')
+  renderQuiz()
   $('btnAttente').classList.toggle('on', s?.mode === 'attente'); $('btnNoir').classList.toggle('on', s?.mode === 'noir')
   $('btnMute').textContent = s?.muted ? 'Rétablir le son' : 'Couper le son'; $('btnMute').classList.toggle('on', !!s?.muted)
   $('btnSonBoucle').textContent = s?.sonBoucle === false ? 'Attente : sans le son' : 'Attente : avec le son'; $('btnSonBoucle').classList.toggle('on', s?.sonBoucle === false)
@@ -316,15 +316,32 @@ function ouvrirEcran() {
 document.addEventListener('click', e => { if (e.target.closest('[data-act=ouvrir]')) ouvrirEcran() })
 const stop = (type, label) => () => { if (lecture()) ask(type, () => send(type), `Recliquez pour arrêter la vidéo (${label}).`); else send(type) }
 const enQuiz = () => status?.mode === 'quiz'
-const VERSION_ECRAN = 7, aJour = () => (status?.v || 0) >= VERSION_ECRAN
-function quiz() {
+const VERSION_ECRAN = 8, aJour = () => (status?.v || 0) >= VERSION_ECRAN
+// Quiz : une ligne du conducteur, avec Lancer et Arrêter. Arrêter = retour direct à l'écran d'attente.
+function lancerQuiz() {
   if (!status) return toast('Ouvrez d’abord l’écran de diffusion.')
-  if (enQuiz()) { send('attente'); return } // le même bouton sert à quitter le quiz
-  if (!aJour()) return toast('L’écran de la salle n’est pas à jour : cliquez sur « Mettre à jour l’écran » (sur le retour écran), puis recliquez dans l’écran de la salle.', 8000)
-  const go = () => { send('quiz'); toast('Sur l’écran de la salle : cliquez une fois au milieu du quiz (« VAR TV 2050 ») pour le son et le plein écran.', 9000) }
-  if (lecture()) ask('quiz', go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et afficher le quiz.'); else go()
+  if (enQuiz()) return
+  if (!aJour()) return toast('L’écran de la salle n’est pas à jour : cliquez sur « Mettre à jour l’écran » (sur le retour écran).', 8000)
+  const go = () => send('quiz')
+  if (lecture()) ask('quiz', go, 'Une vidéo est à l’écran : recliquez pour l’arrêter et lancer le quiz.'); else go()
 }
-$('btnQuiz').addEventListener('click', quiz)
+function arreterQuiz() { if (enQuiz()) send('attente') }
+function quiz() { enQuiz() ? arreterQuiz() : lancerQuiz() } // touche Q
+$('quizLancer').addEventListener('click', lancerQuiz)
+$('quizStop').addEventListener('click', arreterQuiz)
+function renderQuiz() {
+  const on = enQuiz(), pret = !!status?.quizPret
+  $('rowQuiz').classList.toggle('live', on)
+  $('quizStop').disabled = !on
+  $('quizLancer').disabled = on
+  armLabel($('quizLancer'), 'quiz', on ? '● À l’écran' : '▶ Lancer <kbd>Q</kbd>', 'Confirmer (remplace)')
+  $('quizInfo').textContent = !status ? 'Écran de la salle non ouvert'
+    : !aJour() ? 'Écran de la salle à mettre à jour'
+    : on ? 'À l’écran · « Arrêter » remet l’écran d’attente'
+    : pret ? 'Prêt · s’affiche en plein écran dans la salle'
+    : status.activated ? 'Le quiz n’a pas reçu le clic d’activation : rechargez l’écran puis cliquez une fois dessus'
+    : 'Sera activé par le clic d’activation de l’écran'
+}
 const doAttente = stop('attente', 'écran d’attente'), doNoir = stop('noir', 'écran noir')
 $('btnPause').addEventListener('click', () => send(status?.paused ? 'resume' : 'pause'))
 $('btnRestart').addEventListener('click', () => ask('restart', () => send('restart'), 'Recliquez pour reprendre la vidéo depuis le début.'))

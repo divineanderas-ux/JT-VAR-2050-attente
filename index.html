@@ -28,6 +28,14 @@
   <section class="card conducteur" aria-labelledby="hCond">
     <div class="sec-head"><h2 id="hCond">Conducteur</h2><button id="btnRaz" class="lien">Remettre à zéro</button></div>
     <ol id="rundown" class="rundown"></ol>
+    <ol class="rundown quizliste">
+      <li class="row quizrow" id="rowQuiz">
+        <span class="num">Q</span>
+        <span class="r-thumb q-vign" aria-hidden="true">QUIZ</span>
+        <div class="r-txt"><b class="r-titre">Quiz du Sommet</b><small class="r-info" id="quizInfo"></small></div>
+        <div class="q-btns"><button id="quizLancer" class="btn launch">▶ Lancer <kbd>Q</kbd></button><button id="quizStop" class="btn stop" disabled>■ Arrêter</button></div>
+      </li>
+    </ol>
     <p class="hint">Un clic sur « Lancer », puis un second pour confirmer. Clavier : touches <kbd>1</kbd> à <kbd>4</kbd>, deux fois.</p>
   </section>
 
@@ -57,10 +65,6 @@
       <div class="grp">
         <button id="btnAttente" class="btn">Attente <kbd>Échap</kbd></button>
         <button id="btnNoir" class="btn">Noir <kbd>N</kbd></button>
-      </div>
-      <div class="grp">
-        <button id="btnQuiz" class="btn quiz" title="Affiche le quiz en plein écran dans la salle">⛶ Quiz plein écran <kbd>Q</kbd></button>
-        <a class="btn" href="https://quiz.benamor.org/ecran.html" target="_blank" rel="noopener" title="Ouvre le quiz ici, sur votre écran seulement">Ouvrir ici</a>
       </div>
     </div>
     <div class="son">

@@ -32,7 +32,6 @@ function show(mode) {
   $('noir').classList.toggle('on', mode === 'noir')
   $('slide').classList.toggle('on', mode === 'slide')
   $('quiz').classList.toggle('on', mode === 'quiz')
-  if (mode === 'quiz' && !$('fQuiz').getAttribute('src')) $('fQuiz').src = 'https://quiz.benamor.org/ecran.html' // chargé au premier affichage, puis gardé
   $('mire').classList.toggle('on', mode === 'mire')
   players.forEach((p, i) => p.classList.toggle('on', mode === 'lecture' && i === active))
   if (mode !== 'lecture') players.forEach(p => { p.pause() })
@@ -168,7 +167,7 @@ function report() {
     videoW: v.videoWidth || 0, videoH: v.videoHeight || 0, dropped: q ? q.droppedVideoFrames : 0, frames: q ? q.totalVideoFrames : 0,
     boucle: st.mode === 'attente' && source === 'video' && !!st.boucle, sonBoucle, attenteSource: source,
     direct: st.mode === 'attente' && source === 'direct',
-    v: 7, // version de l'écran (la régie demande une mise à jour si elle est plus ancienne)
+    v: 8, quizPret: st.quizPret, // version de l'écran (la régie demande une mise à jour si elle est plus ancienne)
     slide: st.slide ?? -1,
     problem: st.problem, at: Date.now(),
   })
@@ -201,8 +200,9 @@ setInterval(capture, 2000)
 // ── Activation : son + plein écran (sur l'écran secondaire si le navigateur le permet)
 let audioCtx = null
 async function activer() {
-  try { audioCtx = audioCtx || new AudioContext(); await audioCtx.resume() } catch { /* */ }
-  await goFullscreen()
+  const fs = goFullscreen() // tout de suite : le navigateur n'accepte le plein écran que juste après le clic
+  try { audioCtx = audioCtx || new AudioContext(); audioCtx.resume().catch(() => {}) } catch { /* */ }
+  await Promise.race([fs, new Promise(r => setTimeout(r, 1500))]) // jamais bloqué si le navigateur ne répond pas
   st.activated = true; st.soundBlocked = false
   players.forEach(p => { p.muted = st.muted })
   if (st.mode === 'lecture' && cur().paused === false) cur().muted = st.muted
@@ -221,6 +221,20 @@ async function goFullscreen() {
   try { await document.documentElement.requestFullscreen() } catch { /* */ }
 }
 $('btnActiver').addEventListener('click', activer)
+
+// ── Quiz : chargé dès l'ouverture et gardé. Il demande lui-même un clic (« VAR TV 2050 · cliquez pour activer »).
+// Ce clic, c'est celui de l'activation de l'écran : pendant l'activation, le quiz est posé (invisible) par-dessus,
+// donc le clic d'activation l'active aussi. Ensuite, plus jamais besoin de toucher l'écran de la salle.
+const fQ = $('fQuiz')
+fQ.addEventListener('load', () => { if (!st.activated) $('quiz').classList.add('piege') }, { once: true })
+fQ.src = 'https://quiz.benamor.org/ecran.html'
+addEventListener('blur', () => {
+  if (st.activated || document.activeElement !== fQ) return
+  st.quizPret = true
+  $('quiz').classList.remove('piege')
+  activer()
+  setTimeout(() => { try { fQ.blur(); window.focus() } catch { /* */ } }, 300) // le clavier (F) revient à l'écran
+})
 addEventListener('keydown', e => {
   if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : goFullscreen() }
   if (!st.activated && (e.key === 'Enter' || e.key === ' ')) activer()

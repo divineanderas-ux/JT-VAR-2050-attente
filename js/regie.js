@@ -353,10 +353,8 @@ function renderQuiz() {
   armLabel($('quizLancer'), 'quiz', on ? '● À l’écran' : '▶ Lancer <kbd>Q</kbd>', 'Confirmer (remplace)')
   $('quizInfo').textContent = !status ? 'Écran de la salle non ouvert'
     : !aJour() ? 'Écran de la salle à mettre à jour'
-    : on ? 'À l’écran · « Arrêter » remet l’écran d’attente'
-    : pret ? 'Prêt · s’affiche en plein écran dans la salle'
-    : status.activated ? 'Le quiz n’a pas reçu le clic d’activation : rechargez l’écran puis cliquez une fois dessus'
-    : 'Sera activé par le clic d’activation de l’écran'
+    : on ? (pret ? 'À l’écran · « Arrêter » coupe le quiz et sa musique' : 'À l’écran · cliquez une fois sur l’écran de la salle pour activer le son')
+    : 'Arrêté · le quiz et sa musique ne tournent que pendant qu’il est à l’écran'
 }
 const doAttente = stop('attente', 'écran d’attente'), doNoir = stop('noir', 'écran noir')
 $('btnPause').addEventListener('click', () => send(status?.paused ? 'resume' : 'pause'))

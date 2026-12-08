@@ -32,6 +32,7 @@ function show(mode) {
   $('noir').classList.toggle('on', mode === 'noir')
   $('slide').classList.toggle('on', mode === 'slide')
   $('quiz').classList.toggle('on', mode === 'quiz')
+  quizCharge(mode === 'quiz') // le quiz (et sa musique) n'existe que pendant qu'il est à l'écran
   $('mire').classList.toggle('on', mode === 'mire')
   players.forEach((p, i) => p.classList.toggle('on', mode === 'lecture' && i === active))
   if (mode !== 'lecture') players.forEach(p => { p.pause() })
@@ -223,17 +224,19 @@ async function goFullscreen() {
 }
 $('btnActiver').addEventListener('click', activer)
 
-// ── Quiz : chargé dès l'ouverture et gardé. Il demande lui-même un clic (« VAR TV 2050 · cliquez pour activer »).
-// Ce clic, c'est celui de l'activation de l'écran : pendant l'activation, le quiz est posé (invisible) par-dessus,
-// donc le clic d'activation l'active aussi. Ensuite, plus jamais besoin de toucher l'écran de la salle.
+// ── Quiz : chargé seulement pendant qu'il est à l'écran. À l'arrêt, la page est déchargée et sa musique s'arrête.
+// Au lancement, il affiche « VAR TV 2050 · cliquez pour activer » : un clic sur l'écran de la salle active le son.
 const fQ = $('fQuiz')
-fQ.addEventListener('load', () => { if (!st.activated) $('quiz').classList.add('piege') }, { once: true })
-fQ.src = 'https://quiz.benamor.org/ecran.html'
+const QUIZ_URL = 'https://quiz.benamor.org/ecran.html'
+let quizOn = false
+function quizCharge(on) {
+  if (on === quizOn) return
+  quizOn = on; st.quizPret = false
+  fQ.src = on ? QUIZ_URL : 'about:blank'
+}
 addEventListener('blur', () => {
-  if (st.activated || document.activeElement !== fQ) return
-  st.quizPret = true
-  $('quiz').classList.remove('piege')
-  activer()
+  if (document.activeElement !== fQ || st.mode !== 'quiz') return
+  st.quizPret = true; report()
   setTimeout(() => { try { fQ.blur(); window.focus() } catch { /* */ } }, 300) // le clavier (F) revient à l'écran
 })
 addEventListener('keydown', e => {

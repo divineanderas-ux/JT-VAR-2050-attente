@@ -1,7 +1,7 @@
 // Régie (côté admin), en deux étapes :
 //   1. Préparer : charger les 4 vidéos, tester l'écran et le son, cocher la liste.
 //   2. Diffuser : le conducteur à gauche, le retour de l'écran de la salle à droite. Tout tient sur un écran.
-import { SLOTS, DIFFUSION, slotById, saveSlides, loadSlides, deleteSlides, saveVideo, loadVideo, deleteVideo, loadAll, persistStorage, storageInfo, channel, fmtTime, fmtSize, keepAwake } from './shared.js'
+import { SLOTS, DIFFUSION, videoLocale, fichierLocal, slotById, saveSlides, loadSlides, deleteSlides, saveVideo, loadVideo, deleteVideo, loadAll, persistStorage, storageInfo, channel, fmtTime, fmtSize, keepAwake } from './shared.js'
 
 const $ = id => document.getElementById(id)
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('attente.' + k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem('attente.' + k, JSON.stringify(v)) } catch { /* */ } } }
@@ -149,9 +149,9 @@ async function addFile(id, file) {
 }
 function probe(file) {
   return new Promise((resolve, reject) => {
-    const v = document.createElement('video'), url = URL.createObjectURL(file)
+    const v = document.createElement('video'), url = typeof file === 'string' ? file : URL.createObjectURL(file)
     v.muted = true; v.preload = 'auto'; v.src = url
-    const free = () => { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url) }
+    const free = () => { v.removeAttribute('src'); v.load(); if (typeof file !== 'string') URL.revokeObjectURL(url) }
     const fail = msg => { free(); reject(new Error(msg)) }
     const to = setTimeout(() => fail('La vidéo ne se charge pas. Convertissez-la en MP4 (H.264 + AAC), voir l’aide.'), 15000)
     v.onerror = () => { clearTimeout(to); fail('Format non lisible par ce navigateur. Convertissez-la en MP4 (H.264 + AAC), voir l’aide.') }
@@ -563,6 +563,10 @@ $('depannage').innerHTML = DEP.map(([q, sol]) => `<details><summary>${q}</summar
 ;(async () => {
   const all = await loadAll()
   for (const s of SLOTS) if (all[s.id]) { const { blob, ...rest } = all[s.id]; videos[s.id] = rest }
+  await Promise.all(DIFFUSION.map(async s => { // vidéos du dossier local « videos/ » : prioritaires
+    const taille = await videoLocale(s.id); if (!taille) return
+    try { videos[s.id] = { name: fichierLocal(s.id) + ' (dossier local)', size: taille, ...(await probe(fichierLocal(s.id))), savedAt: 0, local: true } } catch { /* */ }
+  }))
   const sl = await loadSlides(); slides = sl ? sl.list.map(({ name, titre, thumb }) => ({ name, titre, thumb })) : []
   const pretes = DIFFUSION.filter(x => !x.secours).every(x => videos[x.id])
   setVue(store.get('jt.vue', null) || (pretes ? 'diff' : 'prep'))

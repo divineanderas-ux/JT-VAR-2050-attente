@@ -1,5 +1,5 @@
 // Écran public : affiche ce que la régie commande, rien d'autre. Aucun bouton visible une fois activé.
-import { loadVideo, loadSlides, channel, keepAwake, persistStorage } from './shared.js'
+import { loadVideo, videoLocale, fichierLocal, DIFFUSION, loadSlides, channel, keepAwake, persistStorage } from './shared.js'
 
 const $ = id => document.getElementById(id)
 const players = [$('vA'), $('vB')]
@@ -76,7 +76,20 @@ async function montrerSlide(i) {
 }
 
 // ── Lecture d'une vidéo stockée
+// Vidéos du dossier local : lues une fois en mémoire à l'ouverture de l'écran, puis lancées instantanément.
+const locales = {}
+async function prechargerLocale(slot) {
+  if (locales[slot]) return locales[slot]
+  return (locales[slot] = (async () => {
+    if (!(await videoLocale(slot))) return null
+    const b = await fetch(fichierLocal(slot)).then(r => r.blob())
+    return URL.createObjectURL(b)
+  })().catch(() => { delete locales[slot]; return null }))
+}
+DIFFUSION.forEach(s => prechargerLocale(s.id))
 async function urlFor(slot) {
+  const loc = await prechargerLocale(slot)
+  if (loc) return loc
   const e = await loadVideo(slot)
   if (!e) throw new Error('Aucune vidéo chargée pour cet emplacement')
   const key = `${e.name}|${e.size}|${e.savedAt}`
@@ -88,9 +101,9 @@ async function play(slot, from = 0) {
   try {
     const url = await urlFor(slot)
     const next = players[1 - active], cur = players[active]
-    next.src = url; next.currentTime = 0
+    if (next.src !== url) { next.src = url; next.load() } next.currentTime = 0
     next.volume = st.volume; next.muted = st.muted
-    await waitReady(next, 8000)
+    await waitReady(next, 45000)
     if (from > 0) next.currentTime = from
     try { await next.play(); st.soundBlocked = false }
     catch (err) { // son refusé par le navigateur (écran pas encore activé) : on joue sans le son et on prévient la régie
@@ -103,13 +116,15 @@ async function play(slot, from = 0) {
     st.problem = `Lecture impossible : ${err.message || err}`
   } finally { st.loading = false; report() }
 }
+// Attend que la vidéo puisse démarrer. Les gros fichiers (4K, plusieurs Go) peuvent mettre plus de 8 s :
+// on attend jusqu'à 45 s, et dès que l'image est connue on lance quand même (le navigateur continue de charger en lisant).
 function waitReady(v, ms) {
   return new Promise((resolve, reject) => {
-    if (v.readyState >= 3) return resolve()
+    if (v.readyState >= 2) return resolve()
     const ok = () => { clean(); resolve() }, ko = () => { clean(); reject(new Error(v.error ? `format non lisible (code ${v.error.code})` : 'erreur de chargement')) }
-    const to = setTimeout(() => { clean(); reject(new Error('la vidéo met trop de temps à se charger')) }, ms)
-    const clean = () => { clearTimeout(to); v.removeEventListener('canplay', ok); v.removeEventListener('error', ko) }
-    v.addEventListener('canplay', ok); v.addEventListener('error', ko); v.load()
+    const to = setTimeout(() => { clean(); v.readyState >= 1 ? resolve() : reject(new Error('la vidéo met trop de temps à se charger')) }, ms)
+    const clean = () => { clearTimeout(to); ['loadeddata', 'canplay'].forEach(t => v.removeEventListener(t, ok)); v.removeEventListener('error', ko) }
+    ;['loadeddata', 'canplay'].forEach(t => v.addEventListener(t, ok)); v.addEventListener('error', ko)
   })
 }
 const cur = () => players[active]

@@ -9,6 +9,12 @@ export const SLOTS = [
   // Boucle d'attente : pas dans le conducteur ; elle tourne en boucle sur l'écran d'attente, entre les vidéos.
   { id: 'attente', num: '∞', titre: 'Boucle d’attente', court: 'Écran d’attente', heure: 'Entre les vidéos', boucle: true },
 ]
+// Vidéos posées dans le dossier « videos/ » de la régie (régie lancée en local avec lancer-windows.bat) :
+// videos/entree.mp4, videos/apres-midi.mp4, videos/cloture.mp4, videos/secours.mp4. Elles passent avant celles du navigateur.
+export const fichierLocal = id => `videos/${id}.mp4`
+export async function videoLocale(id) {
+  try { const r = await fetch(fichierLocal(id), { method: 'HEAD', cache: 'no-store' }); return r.ok && /video|mp4|octet/.test(r.headers.get('content-type') || '') ? +(r.headers.get('content-length') || 0) : 0 } catch { return 0 }
+}
 export const DIFFUSION = SLOTS.filter(s => !s.boucle) // les 4 vidéos du conducteur
 export const slotById = id => SLOTS.find(s => s.id === id)
 
